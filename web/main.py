@@ -3100,6 +3100,14 @@ async def main():
                         action_demandee = ("menu", None)
 
             elif mode == "saisie":
+                if SUR_WEB and evenement.type == pygame.TEXTINPUT:
+                    # Dans le navigateur, evenement.unicode reste vide : les caracteres
+                    # tapés arrivent dans des événements TEXTINPUT séparés.
+                    for caractere in evenement.text.lower():
+                        if caractere in "0123456789lx-" and len(saisie["texte"]) < 16:
+                            saisie["texte"] += caractere
+                            saisie["erreur"] = None
+                    continue
                 if evenement.type == pygame.KEYDOWN:
                     touche = evenement.key
                     if touche == pygame.K_m:
