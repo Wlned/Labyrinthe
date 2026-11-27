@@ -197,7 +197,7 @@ COULEURS_DIFFICULTE = [(90, 200, 120), (150, 200, 90), (240, 190, 60),
                        (240, 150, 50), (230, 70, 70)]
 LIGNE_FAVORIS = 96            # hauteur d'une ligne de la liste des favoris, en pixels
 NB_FAVORIS_VISIBLES = (HAUTEUR_VUE_PX - 100) // LIGNE_FAVORIS   # lignes visibles à l'écran
-CASES_PAR_BLOC_APERCU = 4     # aperçu des favoris : taille d'un bloc de pixelisation (cases)
+CASES_PAR_BLOC_APERCU = 3     # aperçu des favoris : taille d'un bloc de pixelisation (cases)
 
 # Couleurs du bilan de parcours
 MUR_BILAN = (28, 30, 48)
