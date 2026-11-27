@@ -182,6 +182,7 @@ VERSION_SAUVEGARDE = 3
 FICHIER_SAUVEGARDE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                   "sauvegarde_labyrinthe.json")
 CLE_STOCKAGE = "labyrinthe_progression"   # clé du localStorage (build web/pygbag)
+REPERTOIRE_POLICES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
 
 MUR = 1
 COULOIR = 0
@@ -2926,6 +2927,18 @@ def selection_au_retour(etat):
     return etat["niveau"]
 
 
+def charger_police(taille, gras=False):
+    """Charge la police embarquée du jeu (dans le bundle web, il n'y a pas de polices
+    système : sans elle, pygame choisirait sa police de secours, plus grosse et
+    différente). Repli sur Arial si les fichiers manquent (développement sur bureau)."""
+    nom = "SourceSansPro-Bold.ttf" if gras else "SourceSansPro-Regular.ttf"
+    for chemin in (os.path.join(REPERTOIRE_POLICES, nom),
+                   os.path.join("assets", "fonts", nom)):   # chemin dans le bundle web
+        if os.path.exists(chemin):
+            return pygame.font.Font(chemin, taille)
+    return pygame.font.SysFont("arial", taille, bold=gras)
+
+
 async def main():
     pygame.init()
     pygame.display.set_caption("Labyrinthe")
@@ -2936,12 +2949,12 @@ async def main():
     voile_fondu = pygame.Surface((LARGEUR_FENETRE, HAUTEUR_FENETRE))  # pour les fondus au noir
     voile_fondu.fill((0, 0, 0))
     polices = {
-        "petite": pygame.font.SysFont("arial", 14),
-        "numero": pygame.font.SysFont("arial", 40, bold=True),
-        "normale": pygame.font.SysFont("arial", 16),
-        "moyenne": pygame.font.SysFont("arial", 26, bold=True),
-        "grand": pygame.font.SysFont("arial", 44, bold=True),
-        "titre": pygame.font.SysFont("arial", 56, bold=True),
+        "petite": charger_police(14),
+        "numero": charger_police(40, gras=True),
+        "normale": charger_police(16),
+        "moyenne": charger_police(26, gras=True),
+        "grand": charger_police(44, gras=True),
+        "titre": charger_police(56, gras=True),
     }
 
     progression = charger_progression()   # niveaux réussis, records, étoiles et réglages du mode libre
