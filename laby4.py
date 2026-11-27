@@ -2321,18 +2321,20 @@ def dessiner_menu(ecran, polices, progression, selection, refus, confirmation=No
         if selection in records:
             info += f"   |   Meilleur : {formater_temps(records[selection]['temps'])}"
         couleur_info = BLANC
-    rendu_info = polices["normale"].render(info, True, couleur_info)
-    ecran.blit(rendu_info, rendu_info.get_rect(center=(milieu, 556)))
+    rendu_info = polices["normale"].render(
+        message[0] if message is not None else info,
+        True, message[1] if message is not None else couleur_info)
+    ecran.blit(rendu_info, rendu_info.get_rect(center=(milieu, 542)))
 
     bilan = polices["normale"].render(
         f"Niveaux terminés : {len(termines)} / {NB_NIVEAUX}", True, GRIS_CLAIR)
-    ecran.blit(bilan, bilan.get_rect(center=(milieu, 610)))
+    ecran.blit(bilan, bilan.get_rect(center=(milieu, 620)))
 
-    aide = polices["normale"].render(
+    aide = polices["petite"].render(
         "Clic ou Entrée : jouer   |   C : un numéro   |   F : favoris   |   L : mode libre"
         "   |   Suppr : effacer   |   Échap : quitter",
         True, GRIS_CLAIR)
-    ecran.blit(aide, aide.get_rect(center=(milieu, HAUTEUR_FENETRE - 24)))
+    ecran.blit(aide, aide.get_rect(center=(milieu, HAUTEUR_FENETRE - 12)))
 
     # Le bouton « Mode libre » (à gauche) : en bleu, comme les cases de niveau
     libre = rectangle_bouton_libre()
@@ -2365,11 +2367,6 @@ def dessiner_menu(ecran, polices, progression, selection, refus, confirmation=No
     pygame.draw.rect(ecran, (84, 84, 100), bouton, 2, border_radius=8)
     texte_bouton = polices["normale"].render("Effacer la progression", True, GRIS_CLAIR)
     ecran.blit(texte_bouton, texte_bouton.get_rect(center=(bouton.centerx, bouton.centery)))
-
-    # Un petit message temporaire (par exemple « Progression effacée. »)
-    if message is not None:
-        rendu_message = polices["normale"].render(message[0], True, message[1])
-        ecran.blit(rendu_message, rendu_message.get_rect(center=(milieu, 536)))
 
     # La fenêtre de confirmation, par-dessus tout le reste
     if confirmation is not None:
