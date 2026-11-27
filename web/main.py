@@ -1116,6 +1116,23 @@ def lire_presse_papiers():
     return None
 
 
+async def demander_numero_web(saisie):
+    """Dans le navigateur, la transmission du clavier à pygame n'est pas fiable
+    (les caractères tapés n'arrivent pas toujours). On utilise donc la boîte de
+    saisie native du navigateur : elle marche partout, y compris sur mobile."""
+    texte = ""
+    try:
+        from js import prompt
+        texte = str(prompt("Numéro de labyrinthe (par exemple 17-483920) :",
+                           saisie["texte"]) or "")
+    except Exception:
+        return
+    propre = "".join(c for c in texte.upper() if c in "0123456789LX-")[:16]
+    if propre:
+        saisie["texte"] = propre
+        saisie["erreur"] = None
+
+
 async def coller_du_presse_papiers_web(cible):
     """Coller un numéro dans le navigateur : la lecture du presse-papiers y est
     asynchrone, on la lance en tâche de fond et on remplit 'cible' (le dictionnaire
@@ -2487,9 +2504,14 @@ def dessiner_saisie(ecran, polices, saisie, maintenant):
     exemples = polices["petite"].render(
         "Exemples : 17-483920 (un niveau)   ou   L61x41-483920 (mode libre)", True, GRIS_CLAIR)
     ecran.blit(exemples, exemples.get_rect(center=(milieu, 400)))
-    aide = polices["normale"].render(
-        "Chiffres, L et X : taper   |   Ctrl+V : coller   |   Retour arrière : corriger"
-        "   |   Entrée : jouer   |   M : annuler", True, GRIS_CLAIR)
+    if SUR_WEB:
+        aide = polices["normale"].render(
+            "Cliquez sur l'écran pour ouvrir la boîte de saisie   |   Entrée : jouer"
+            "   |   M : annuler", True, GRIS_CLAIR)
+    else:
+        aide = polices["normale"].render(
+            "Chiffres, L et X : taper   |   Ctrl+V : coller   |   Retour arrière : corriger"
+            "   |   Entrée : jouer   |   M : annuler", True, GRIS_CLAIR)
     ecran.blit(aide, aide.get_rect(center=(milieu, HAUTEUR_FENETRE - 40)))
 
 
@@ -3100,6 +3122,11 @@ async def main():
                         action_demandee = ("menu", None)
 
             elif mode == "saisie":
+                if (SUR_WEB and evenement.type == pygame.MOUSEBUTTONDOWN
+                        and evenement.button == 1):
+                    # Navigateur : rouvrir la boîte de saisie du navigateur
+                    saisie["dialogue_web"] = True
+                    continue
                 if SUR_WEB and evenement.type == pygame.TEXTINPUT:
                     # Dans le navigateur, evenement.unicode reste vide : les caracteres
                     # tapés arrivent dans des événements TEXTINPUT séparés.
@@ -3317,6 +3344,11 @@ async def main():
                       and etat["niveau"] < NB_NIVEAUX):
                     action_demandee = ("niveau", etat["niveau"] + 1, None)
 
+        # ---- Boîte de saisie du navigateur (écran « Entrer un numéro ») ----
+        if mode == "saisie" and saisie.get("dialogue_web"):
+            saisie["dialogue_web"] = False
+            asyncio.ensure_future(demander_numero_web(saisie))
+
         # ---- Lancement d'un fondu au noir pour changer d'écran ----
         if action_demandee is not None and fondu is None:
             # Les niveaux verrouillés sont refusés... sauf quand on joue un numéro précis
@@ -3345,7 +3377,7 @@ async def main():
                     etat_reglage = {"focus": 0, "glisse": None}
                     mode = "reglage"
                 elif action[0] == "saisie":
-                    saisie = {"texte": "", "erreur": None}
+                    saisie = {"texte": "", "erreur": None, "dialogue_web": SUR_WEB}
                     mode = "saisie"
                 elif action[0] == "favoris":
                     favoris_ui = {"index": 0, "premier": 0, "apercus": {}, "grands": {}}
