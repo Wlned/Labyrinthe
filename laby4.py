@@ -38,11 +38,12 @@ Ce que contient le jeu :
      écrans de fin ou dans les favoris) pour l'afficher en grand, le sélectionner et le
      copier (Ctrl+C ou bouton « Copier »), pour le donner à un ami
  17. Entrer le NUMÉRO d'un labyrinthe (touche C ou le bouton « Entrer un numéro » du
-     menu) pour le rejouer, même si le niveau est verrouillé chez toi
+     menu) pour le rejouer, même si le niveau est verrouillé chez toi ; Ctrl+V y colle
+     un numéro copié
  18. Des FAVORIS (touche J à la fin d'un niveau) : tu mets un cœur sur les labyrinthes
      que tu veux refaire, en notant la difficulté que tu as ressentie (de « très facile »
      à « épuisante »). La liste des favoris (touche F du menu) montre un APERÇU FLOU de
-     chaque labyrinthe ; maintiens V pour le dévoiler en détail
+     chaque labyrinthe ; maintiens V pour dévoiler EN GRAND celui qui est choisi
 
 Installation :   pip install pygame
 Lancement   :    python labyrinthe.py
@@ -56,7 +57,7 @@ Commandes :
                   Échap pour quitter
   Favoris :       haut / bas (ou clic) pour choisir, Entrée pour jouer, D pour changer
                   la difficulté ressentie, J ou Suppr pour retirer le cœur, V (maintenu)
-                  pour dévoiler les aperçus en détail, M pour revenir au menu
+                  pour dévoiler en grand le labyrinthe choisi, M pour revenir au menu
   Réglage du mode libre : haut / bas pour choisir un réglage, gauche / droite pour le
                   modifier (ou la souris), Entrée pour jouer, D pour les valeurs par défaut,
                   M pour revenir au menu
@@ -887,10 +888,9 @@ def grille_depuis_code(decode):
     return generer_labyrinthe(largeur, hauteur, cases_par_trou, random.Random(decode["graine"]))
 
 
-def fabrique_apercu(code, taille=(132, 80), monstre=None):
-    """Deux images d'un labyrinthe connu par son numéro : une version FLOUE (la miniature
-    du labyrinthe, lissée en l'agrandissant : on voit la forme générale, pas les couloirs)
-    et une version DÉTAILLÉE (murs, couloirs, sortie et départ du monstre)."""
+def miniature_labyrinthe(code):
+    """La miniature « 1 pixel par case » d'un labyrinthe connu par son numéro :
+    couloirs en clair, murs en bleu nuit, sortie en jaune."""
     grille = grille_depuis_code(decoder_code(code))
     hauteur, largeur = len(grille), len(grille[0])
     miniature = pygame.Surface((largeur, hauteur))
@@ -900,19 +900,44 @@ def fabrique_apercu(code, taille=(132, 80), monstre=None):
             if grille[y][x] == COULOIR:
                 miniature.set_at((x, y), (150, 152, 140))
     miniature.set_at((largeur - 2, hauteur - 2), COULEUR_SORTIE)
-    floue = pygame.transform.smoothscale(miniature, taille)
-    case = max(1, min(taille[0] // largeur, taille[1] // hauteur))
-    detaillee = pygame.transform.scale(miniature, (largeur * case, hauteur * case))
-    if monstre is not None and case >= 3:
+    return miniature
+
+
+def image_detaillee(miniature, taille, monstre=None):
+    """Agrandit (ou réduit) une miniature au plus juste pour REMPLIR la zone 'taille' :
+    l'image occupe toute la place disponible (elle ne rétrécit jamais plus que nécessaire)
+    et les couloirs restent nets (agrandissement au plus proche, pas lissé)."""
+    largeur, hauteur = miniature.get_size()
+    echelle = min(taille[0] / largeur, taille[1] / hauteur)
+    detaillee = pygame.transform.scale(
+        miniature, (max(1, int(largeur * echelle)), max(1, int(hauteur * echelle))))
+    if monstre is not None and echelle >= 3:
         pygame.draw.circle(detaillee, TRACE_MONSTRE,
-                           (monstre[0] * case + case // 2, monstre[1] * case + case // 2),
-                           max(2, case // 2))
-    if detaillee.get_width() > taille[0] or detaillee.get_height() > taille[1]:
-        echelle = min(taille[0] / detaillee.get_width(), taille[1] / detaillee.get_height())
-        detaillee = pygame.transform.smoothscale(
-            detaillee, (max(1, int(detaillee.get_width() * echelle)),
-                        max(1, int(detaillee.get_height() * echelle))))
+                           (int(monstre[0] * echelle + echelle / 2),
+                            int(monstre[1] * echelle + echelle / 2)),
+                           max(2, int(echelle / 2)))
+    return detaillee
+
+
+def fabrique_apercu(code, taille=(132, 80), monstre=None):
+    """Deux images d'un labyrinthe connu par son numéro : une version FLOUE (la miniature
+    écrasée d'abord à quelques pixels — 8 de large au plus — puis lissée en l'agrandissant :
+    on voit seulement la forme générale, aucun couloir) et une version DÉTAILLÉE (murs,
+    couloirs, sortie et départ du monstre), qui remplit toute la zone donnée."""
+    miniature = miniature_labyrinthe(code)
+    reduction = max(1, -(-max(miniature.get_size()) // 8))   # div par 8, arrondi au-dessus
+    minuscule = pygame.transform.smoothscale(
+        miniature, (max(1, miniature.get_width() // reduction),
+                    max(1, miniature.get_height() // reduction)))
+    floue = pygame.transform.smoothscale(minuscule, taille)
+    detaillee = image_detaillee(miniature, taille, monstre)
     return floue, detaillee
+
+
+def fabrique_grand_apercu(code, taille=(460, 280), monstre=None):
+    """La GRANDE version détaillée d'un labyrinthe, affichée au centre de l'écran des
+    favoris tant qu'on tient la touche V."""
+    return image_detaillee(miniature_labyrinthe(code), taille, monstre)
 
 
 def retirer_favori(progression, code):
@@ -978,14 +1003,52 @@ def maj_favori_apres_victoire(etat, progression, temps, etoiles):
 
 
 def copier_dans_presse_papiers(texte):
-    """Copie un texte dans le presse-papiers. Renvoie False si la plateforme refuse."""
+    """Copie un texte dans le presse-papiers. Essaie pygame.scrap, puis tkinter (souvent
+    plus fiable, notamment sous Windows). Renvoie False si aucune méthode ne marche."""
     try:
         pygame.scrap.init()
         if pygame.scrap.put_text(texte):
             return True
     except Exception:
         pass
+    try:
+        import tkinter
+        fenetre = tkinter.Tk()
+        fenetre.withdraw()
+        fenetre.clipboard_clear()
+        fenetre.clipboard_append(texte)
+        fenetre.update()   # sans ça, le texte serait perdu à la fermeture de la fenêtre
+        fenetre.destroy()
+        return True
+    except Exception:
+        pass
     return False
+
+
+def lire_presse_papiers():
+    """Renvoie le texte du presse-papiers (pour coller un numéro), ou None si la
+    plateforme refuse. Essaie pygame.scrap (sous ses différents noms), puis tkinter."""
+    try:
+        pygame.scrap.init()
+        texte = getattr(pygame.scrap, "get_text", lambda: None)()
+        if texte:
+            return texte.decode("utf-8", "ignore") if isinstance(texte, bytes) else texte
+        for mime in ("text/plain", "TEXT", "UTF8_STRING", "STRING", "COMPOUND_TEXT"):
+            donnees = pygame.scrap.get(mime)
+            if donnees:
+                return donnees.decode("utf-8", "ignore") if isinstance(donnees, bytes) else donnees
+    except Exception:
+        pass
+    try:
+        import tkinter
+        fenetre = tkinter.Tk()
+        fenetre.withdraw()
+        texte = fenetre.clipboard_get()
+        fenetre.destroy()
+        return texte
+    except Exception:
+        return None
+    return None
 
 
 # ----------------------------------------------------------------------
@@ -2341,8 +2404,8 @@ def dessiner_saisie(ecran, polices, saisie, maintenant):
         "Exemples : 17-483920 (un niveau)   ou   L61x41-483920 (mode libre)", True, GRIS_CLAIR)
     ecran.blit(exemples, exemples.get_rect(center=(milieu, 400)))
     aide = polices["normale"].render(
-        "Chiffres, L et X : taper   |   Retour arrière : corriger   |   Entrée : jouer"
-        "   |   M : annuler", True, GRIS_CLAIR)
+        "Chiffres, L et X : taper   |   Ctrl+V : coller   |   Retour arrière : corriger"
+        "   |   Entrée : jouer   |   M : annuler", True, GRIS_CLAIR)
     ecran.blit(aide, aide.get_rect(center=(milieu, HAUTEUR_FENETRE - 40)))
 
 
@@ -2358,14 +2421,15 @@ def items_favoris(progression):
 
 
 def dessiner_favoris(ecran, polices, progression, favoris_ui, confirmation_retirer, maintenant):
-    """La liste des labyrinthes aimés, chacun avec son aperçu (flou par défaut ;
-    maintiens V pour voir les couloirs en détail)."""
+    """La liste des labyrinthes aimés, chacun avec son aperçu flou. En tenant V, seul le
+    labyrinthe choisi est dévoilé (sa vignette devient nette, et une GRANDE version
+    détaillée s'affiche au centre de l'écran)."""
     ecran.fill(NOIR)
     milieu = LARGEUR_FENETRE // 2
     items = items_favoris(progression)
     titre = polices["moyenne"].render(f"Tes labyrinthes favoris ({len(items)})", True, BLANC)
     ecran.blit(titre, titre.get_rect(center=(milieu, 40)))
-    devoile = pygame.key.get_pressed()[pygame.K_v]
+    devoile = bool(items) and pygame.key.get_pressed()[pygame.K_v]
 
     if not items:
         favoris_ui["index"] = favoris_ui["premier"] = 0
@@ -2393,7 +2457,7 @@ def dessiner_favoris(ecran, polices, progression, favoris_ui, confirmation_retir
                 apercu = fabrique_apercu(code, monstre=favori["monstre"])
                 favoris_ui["apercus"][code] = apercu
             zone = pygame.Rect(rect.x + 8, rect.y + 4, 132, rect.height - 8)
-            image = apercu[1] if devoile else apercu[0]
+            image = apercu[1] if (devoile and i == favoris_ui["index"]) else apercu[0]
             ecran.blit(image, image.get_rect(center=zone.center))
 
             tx = zone.right + 16
@@ -2420,8 +2484,24 @@ def dessiner_favoris(ecran, polices, progression, favoris_ui, confirmation_retir
             ecran.blit(rendu_diff, (tx, rect.y + 60))
             dessiner_coeur(ecran, rect.right - 30, rect.y + 28, 16, COULEUR_COEUR)
 
-    etat_vision = "aperçus dévoilés (relâche V pour re-flouter)" if devoile else \
-        "V (maintenir) : dévoiler les aperçus"
+    # En tenant V : une GRANDE version détaillée du labyrinthe choisi, par-dessus la liste
+    if devoile:
+        code, favori = items[favoris_ui["index"]]
+        grande = favoris_ui["grands"].get(code)
+        if grande is None:
+            grande = fabrique_grand_apercu(code, monstre=favori["monstre"])
+            favoris_ui["grands"][code] = grande
+        voile = pygame.Surface(ecran.get_size(), pygame.SRCALPHA)
+        voile.fill((0, 0, 0, 180))
+        ecran.blit(voile, (0, 0))
+        ecran.blit(grande, grande.get_rect(center=(milieu, 290)))
+        legende = polices["petite"].render(
+            f"{code}   |   relâche V pour revenir à la liste", True, BLANC)
+        ecran.blit(legende,
+                   legende.get_rect(center=(milieu, 290 + grande.get_height() // 2 + 26)))
+
+    etat_vision = "labyrinthe choisi dévoilé (relâche V pour re-flouter)" if devoile else \
+        "V (maintenir) : dévoiler le labyrinthe choisi en grand"
     vision = polices["petite"].render(etat_vision, True, GRIS_CLAIR)
     ecran.blit(vision, vision.get_rect(center=(milieu, HAUTEUR_FENETRE - 62)))
     aide = polices["normale"].render(
@@ -2792,7 +2872,7 @@ def main():
     message_menu = None                   # (texte, couleur, heure de fin) affiché un moment dans le menu
     etat = None
     saisie = {"texte": "", "erreur": None}              # l'écran « Entrer un numéro »
-    favoris_ui = {"index": 0, "premier": 0, "apercus": {}}   # la liste des favoris (et le cache des aperçus)
+    favoris_ui = {"index": 0, "premier": 0, "apercus": {}, "grands": {}}   # liste des favoris (cache des aperçus flous et grands)
     confirmation_retirer = None           # None, ou "non" / "oui" : « Retirer des favoris ? »
     notation = None                       # la fenêtre « difficulté ressentie », si ouverte
     copie = {"code": "", "retour": "menu", "selectionne": False, "message": None}
@@ -2942,6 +3022,16 @@ def main():
                         else:
                             action_demandee = ("niveau", decode["niveau"], decode["graine"],
                                                None, True)
+                    elif touche == pygame.K_v and evenement.mod & pygame.KMOD_CTRL:
+                        # Ctrl+V : coller un numéro copié (on ne garde que ses caractères utiles)
+                        propre = "".join(c for c in (lire_presse_papiers() or "").upper()
+                                         if c in "0123456789LX-")[:16]
+                        if propre:
+                            saisie["texte"] = propre
+                            saisie["erreur"] = None
+                        else:
+                            saisie["erreur"] = ("Presse-papiers vide, ou sans numéro de "
+                                                "labyrinthe dedans.")
                     elif evenement.unicode and len(saisie["texte"]) < 16:
                         caractere = evenement.unicode.lower()
                         if caractere in "0123456789lx-":
@@ -3150,7 +3240,7 @@ def main():
                     saisie = {"texte": "", "erreur": None}
                     mode = "saisie"
                 elif action[0] == "favoris":
-                    favoris_ui = {"index": 0, "premier": 0, "apercus": {}}
+                    favoris_ui = {"index": 0, "premier": 0, "apercus": {}, "grands": {}}
                     confirmation_retirer = None
                     mode = "favoris"
                 elif action[0] == "copie":
