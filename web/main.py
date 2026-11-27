@@ -87,6 +87,7 @@ import math
 import os
 import random
 import sys
+import time
 from collections import OrderedDict, deque
 
 import pygame
@@ -99,6 +100,12 @@ try:
 except ImportError:
     STOCKAGE_WEB = None
     SUR_WEB = False
+
+if SUR_WEB:
+    # pygbag démarre en mode « reproductible » : le hasard repart du même point
+    # à chaque chargement de la page, et les premiers niveaux seraient toujours
+    # les mêmes labyrinthes. On ré-amorce le hasard avec l'heure réelle.
+    random.seed(time.time_ns())
 
 # ----------------------------------------------------------------------
 # RÉGLAGES (tu peux les modifier pour changer le jeu)
