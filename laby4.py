@@ -56,11 +56,11 @@ Commandes :
                   Échap pour quitter
   Favoris :       haut / bas (ou clic) pour choisir, Entrée pour jouer, D pour changer
                   la difficulté ressentie, J ou Suppr pour retirer le cœur, V (maintenu)
-                  pour dévoiler les aperçus en détail, Échap pour revenir au menu
+                  pour dévoiler les aperçus en détail, M pour revenir au menu
   Réglage du mode libre : haut / bas pour choisir un réglage, gauche / droite pour le
                   modifier (ou la souris), Entrée pour jouer, D pour les valeurs par défaut,
-                  Échap pour revenir au menu
-  Pendant le jeu: flèches ou Z/Q/S/D pour se déplacer, Échap pour revenir au menu,
+                  M pour revenir au menu
+  Pendant le jeu: flèches ou Z/Q/S/D pour se déplacer, M pour revenir au menu,
                   clic sur le numéro du labyrinthe (en bas) : l'afficher en grand pour
                   le copier (le temps et le monstre sont alors mis en pause)
   À la fin d'un niveau (victoire OU défaite) :
@@ -1362,7 +1362,7 @@ def dessiner_bandeau(ecran, police, etat, maintenant):
     temps = police.render(f"Temps {formater_temps(temps_ecoule(etat, maintenant))}", True, BLANC)
     ecran.blit(temps, temps.get_rect(center=(largeur // 2, y + 16)))
 
-    aide = police.render("Échap : menu", True, GRIS_CLAIR)
+    aide = police.render("M : menu", True, GRIS_CLAIR)
     ecran.blit(aide, (largeur - aide.get_width() - 10, y + 6))
 
     if intensite >= 0.7:
@@ -2113,22 +2113,22 @@ def dessiner_coche(ecran, cx, cy):
 
 def rectangle_bouton_libre():
     """Le bouton « Mode libre », en bas à gauche du menu."""
-    return pygame.Rect(14, 640, 230, 34)
+    return pygame.Rect(14, 566, 230, 34)
 
 
 def rectangle_bouton_favoris():
     """Le bouton « Favoris », à côté du bouton « Mode libre »."""
-    return pygame.Rect(252, 640, 230, 34)
+    return pygame.Rect(252, 566, 230, 34)
 
 
 def rectangle_bouton_code():
     """Le bouton « Entrer un numéro », entre les favoris et le bouton « Effacer »."""
-    return pygame.Rect(490, 640, 230, 34)
+    return pygame.Rect(490, 566, 230, 34)
 
 
 def rectangle_bouton_effacer():
     """Le bouton « Effacer la progression », en bas à droite du menu."""
-    return pygame.Rect(LARGEUR_FENETRE - 14 - 230, 640, 230, 34)
+    return pygame.Rect(LARGEUR_FENETRE - 14 - 230, 566, 230, 34)
 
 
 def rectangles_confirmation():
@@ -2238,7 +2238,7 @@ def dessiner_menu(ecran, polices, progression, selection, refus, confirmation=No
 
     bilan = polices["normale"].render(
         f"Niveaux terminés : {len(termines)} / {NB_NIVEAUX}", True, GRIS_CLAIR)
-    ecran.blit(bilan, bilan.get_rect(center=(milieu, 584)))
+    ecran.blit(bilan, bilan.get_rect(center=(milieu, 610)))
 
     aide = polices["normale"].render(
         "Clic ou Entrée : jouer   |   C : un numéro   |   F : favoris   |   L : mode libre"
@@ -2342,7 +2342,7 @@ def dessiner_saisie(ecran, polices, saisie, maintenant):
     ecran.blit(exemples, exemples.get_rect(center=(milieu, 400)))
     aide = polices["normale"].render(
         "Chiffres, L et X : taper   |   Retour arrière : corriger   |   Entrée : jouer"
-        "   |   Échap : annuler", True, GRIS_CLAIR)
+        "   |   M : annuler", True, GRIS_CLAIR)
     ecran.blit(aide, aide.get_rect(center=(milieu, HAUTEUR_FENETRE - 40)))
 
 
@@ -2426,7 +2426,7 @@ def dessiner_favoris(ecran, polices, progression, favoris_ui, confirmation_retir
     ecran.blit(vision, vision.get_rect(center=(milieu, HAUTEUR_FENETRE - 62)))
     aide = polices["normale"].render(
         "Haut / bas ou clic : choisir   |   Entrée : jouer   |   D : difficulté ressentie"
-        "   |   J ou Suppr : retirer   |   Échap : menu", True, GRIS_CLAIR)
+        "   |   J ou Suppr : retirer   |   M : menu", True, GRIS_CLAIR)
     ecran.blit(aide, aide.get_rect(center=(milieu, HAUTEUR_FENETRE - 30)))
 
     if confirmation_retirer is not None:
@@ -2575,7 +2575,7 @@ def dessiner_copie(ecran, polices, copie, maintenant):
         ecran.blit(rendu_message, rendu_message.get_rect(center=(milieu, 545)))
     aide = polices["normale"].render(
         "Clic ou Entrée : tout sélectionner   |   Ctrl+C ou bouton : copier"
-        "   |   Échap : revenir", True, GRIS_CLAIR)
+        "   |   Échap : revenir   |   M : menu", True, GRIS_CLAIR)
     ecran.blit(aide, aide.get_rect(center=(milieu, HAUTEUR_FENETRE - 40)))
 
 
@@ -2667,7 +2667,7 @@ def traiter_evenement_reglage(evenement, reglages, etat_reglage):
     nb = len(CURSEURS_REGLAGE)
     if evenement.type == pygame.KEYDOWN:
         touche = evenement.key
-        if touche == pygame.K_ESCAPE:
+        if touche == pygame.K_m:
             return "retour"
         if touche in (pygame.K_RETURN, pygame.K_KP_ENTER):
             return "jouer"
@@ -2733,7 +2733,7 @@ def dessiner_reglage(ecran, polices, reglages, focus):
 
     aide = polices["petite"].render(
         "Haut / Bas : choisir un réglage   |   Gauche / Droite : modifier   |   Entrée : jouer"
-        "   |   D : valeurs par défaut   |   Échap : retour", True, GRIS_CLAIR)
+        "   |   D : valeurs par défaut   |   M : retour", True, GRIS_CLAIR)
     ecran.blit(aide, aide.get_rect(center=(milieu, 636)))
 
 
@@ -2926,7 +2926,7 @@ def main():
             elif mode == "saisie":
                 if evenement.type == pygame.KEYDOWN:
                     touche = evenement.key
-                    if touche == pygame.K_ESCAPE:
+                    if touche == pygame.K_m:
                         action_demandee = ("menu", selection)
                     elif touche == pygame.K_BACKSPACE:
                         saisie["texte"] = saisie["texte"][:-1]
@@ -2978,7 +2978,7 @@ def main():
                         confirmation_retirer = None
                 elif evenement.type == pygame.KEYDOWN:
                     touche = evenement.key
-                    if touche == pygame.K_ESCAPE:
+                    if touche == pygame.K_m:
                         action_demandee = ("menu", selection)
                     elif items:
                         if touche == pygame.K_UP:
@@ -3026,6 +3026,11 @@ def main():
                             etat["message_jusqua"] += decalage
                             etat["secousse_jusqua"] += decalage
                         mode = retour
+                    elif touche == pygame.K_m:
+                        # M : revenir au menu (on abandonne la partie en pause, s'il y en a une)
+                        if etat is not None and "pause_chrono" in etat:
+                            etat.pop("pause_chrono")
+                        action_demandee = ("menu", selection)
                     elif touche in (pygame.K_RETURN, pygame.K_KP_ENTER):
                         copie["selectionne"] = True
                     elif touche == pygame.K_c and evenement.mod & pygame.KMOD_CTRL:
@@ -3074,14 +3079,12 @@ def main():
                     # J : mettre (ou changer) le cœur de favori, avec la difficulté ressentie
                     favori = progression.get("favoris", {}).get(etat["code"])
                     notation = ouvrir_notation(etat["code"], favori, etat)
-                elif touche == pygame.K_ESCAPE:
+                elif touche == pygame.K_m:
                     action_demandee = ("menu", selection_au_retour(etat))
                 elif etat["statut"] == "en_cours":
                     if touche in TOUCHES_DEPLACEMENT:
                         dx, dy = TOUCHES_DEPLACEMENT[touche]
                         deplacer_joueur(etat, dx, dy)
-                elif touche == pygame.K_m:
-                    action_demandee = ("menu", selection_au_retour(etat))
                 elif touche == pygame.K_r:
                     # Fin de niveau, gagné OU perdu : on rejoue le même niveau
                     # avec un NOUVEAU labyrinthe tiré au hasard
