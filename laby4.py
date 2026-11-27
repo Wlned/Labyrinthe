@@ -928,7 +928,7 @@ def damier_apercu(miniature):
     luminosité au lieu d'un masque binaire — pour que l'œil lise la forme générale sans
     pouvoir suivre le moindre couloir."""
     largeur, hauteur = miniature.get_size()
-    unite = max(1, round(max(largeur, hauteur) / UNITES_APERCU))
+    unite = max(3, round(max(largeur, hauteur) / UNITES_APERCU))
     voilee = miniature.copy()
     for y in range(hauteur):
         for x in range(largeur):
