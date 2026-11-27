@@ -42,8 +42,9 @@ Ce que contient le jeu :
      un numéro copié
  18. Des FAVORIS (touche J à la fin d'un niveau) : tu mets un cœur sur les labyrinthes
      que tu veux refaire, en notant la difficulté que tu as ressentie (de « très facile »
-     à « épuisante »). La liste des favoris (touche F du menu) montre un APERÇU FLOU de
-     chaque labyrinthe ; maintiens V pour dévoiler EN GRAND celui qui est choisi
+     à « épuisante »). La liste des favoris (touche F du menu) montre un APERÇU EN
+     MOSAÏQUE de chaque labyrinthe (la forme, pas les couloirs) ; maintiens V pour
+     dévoiler EN GRAND celui qui est choisi
 
 Installation :   pip install pygame
 Lancement   :    python labyrinthe.py
@@ -196,6 +197,7 @@ COULEURS_DIFFICULTE = [(90, 200, 120), (150, 200, 90), (240, 190, 60),
                        (240, 150, 50), (230, 70, 70)]
 LIGNE_FAVORIS = 96            # hauteur d'une ligne de la liste des favoris, en pixels
 NB_FAVORIS_VISIBLES = (HAUTEUR_VUE_PX - 100) // LIGNE_FAVORIS   # lignes visibles à l'écran
+CASES_PAR_BLOC_APERCU = 4     # aperçu des favoris : taille d'un bloc de pixelisation (cases)
 
 # Couleurs du bilan de parcours
 MUR_BILAN = (28, 30, 48)
@@ -919,17 +921,45 @@ def image_detaillee(miniature, taille, monstre=None):
     return detaillee
 
 
+def contraste_mosaique(mosaique):
+    """Après réduction par blocs, tous les blocs ont des gris quasi identiques (ils
+    contiennent chacun un mélange semblable de murs et de couloirs). On étale donc les
+    nuances du plus sombre (blocs pleins de murs) au plus clair (blocs pleins de
+    couloirs) sur un dégradé sombre -> clair : la silhouette du labyrinthe devient
+    visible, sans qu'aucun couloir individuel ne se devine."""
+    valeurs = {}
+    for y in range(mosaique.get_height()):
+        for x in range(mosaique.get_width()):
+            valeurs[(x, y)] = sum(mosaique.get_at((x, y))[:3])
+    bas, haut = min(valeurs.values()), max(valeurs.values())
+    if haut - bas < 6:
+        return mosaique   # labyrinthe d'une densité homogène : rien à étaler
+    for (x, y), valeur in valeurs.items():
+        t = (valeur - bas) / (haut - bas)
+        mosaique.set_at((x, y), tuple(int(a + t * (b - a))
+                                      for a, b in zip((28, 32, 52), (172, 174, 162))))
+    return mosaique
+
+
 def fabrique_apercu(code, taille=(132, 80), monstre=None):
-    """Deux images d'un labyrinthe connu par son numéro : une version FLOUE (la miniature
-    écrasée d'abord à quelques pixels — 8 de large au plus — puis lissée en l'agrandissant :
-    on voit seulement la forme générale, aucun couloir) et une version DÉTAILLÉE (murs,
-    couloirs, sortie et départ du monstre), qui remplit toute la zone donnée."""
+    """Deux images d'un labyrinthe connu par son numéro : une version EN MOSAÏQUE (la
+    miniature réduite par blocs de CASES_PAR_BLOC_APERCU x CASES_PAR_BLOC_APERCU cases,
+    puis agrandie en carrés nets : la silhouette et les masses de murs se lisent, mais
+    un couloir est mélangé aux blocs voisins, impossible de suivre un trajet) et une
+    version DÉTAILLÉE (murs, couloirs, sortie et départ du monstre), qui remplit toute
+    la zone donnée. La mosaïque garde aussi un point jaune à la sortie."""
     miniature = miniature_labyrinthe(code)
-    reduction = max(1, -(-max(miniature.get_size()) // 8))   # div par 8, arrondi au-dessus
-    minuscule = pygame.transform.smoothscale(
-        miniature, (max(1, miniature.get_width() // reduction),
-                    max(1, miniature.get_height() // reduction)))
-    floue = pygame.transform.smoothscale(minuscule, taille)
+    largeur, hauteur = miniature.get_size()
+    mosaique = pygame.transform.smoothscale(
+        miniature, (max(1, -(-largeur // CASES_PAR_BLOC_APERCU)),
+                    max(1, -(-hauteur // CASES_PAR_BLOC_APERCU))))
+    floue = pygame.transform.scale(contraste_mosaique(mosaique), taille)
+    bx = (largeur - 2) * mosaique.get_width() // largeur
+    by = (hauteur - 2) * mosaique.get_height() // hauteur
+    pygame.draw.circle(floue, COULEUR_SORTIE,
+                       (int((bx + 0.5) * floue.get_width() / mosaique.get_width()),
+                        int((by + 0.5) * floue.get_height() / mosaique.get_height())),
+                       max(2, floue.get_width() // 44))
     detaillee = image_detaillee(miniature, taille, monstre)
     return floue, detaillee
 
