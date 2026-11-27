@@ -944,12 +944,13 @@ def fabrique_apercu(code, taille=(132, 80), monstre=None):
     """Deux images d'un labyrinthe connu par son numéro : une version EN DAMIER (une
     unité sur deux est voilée, avec une transition douce : la forme générale se lit,
     mais aucun trajet ne peut être suivi d'une case à l'autre ; la taille d'une unité
-    grandit avec le labyrinthe) et une version DÉTAILLÉE (murs, couloirs, sortie et
-    départ du monstre), qui remplit toute la zone donnée. Le damier garde aussi un
+    grandit avec le labyrinthe, et l'agrandissement se fait en carrés nets — un lissage
+    noierait le damier dans le flou) et une version DÉTAILLÉE (murs, couloirs, sortie
+    et départ du monstre), qui remplit toute la zone donnée. Le damier garde aussi un
     point jaune à la sortie."""
     miniature = miniature_labyrinthe(code)
     largeur, hauteur = miniature.get_size()
-    floue = pygame.transform.smoothscale(damier_apercu(miniature), taille)
+    floue = pygame.transform.scale(damier_apercu(miniature), taille)   # carrés nets, pas de lissage
     pygame.draw.circle(floue, COULEUR_SORTIE,
                        (int((largeur - 1.5) * floue.get_width() / largeur),
                         int((hauteur - 1.5) * floue.get_height() / hauteur)),
