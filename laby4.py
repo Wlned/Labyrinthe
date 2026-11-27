@@ -43,8 +43,8 @@ Ce que contient le jeu :
  18. Des FAVORIS (touche J à la fin d'un niveau) : tu mets un cœur sur les labyrinthes
      que tu veux refaire, en notant la difficulté que tu as ressentie (de « très facile »
      à « épuisante »). La liste des favoris (touche F du menu) montre un APERÇU EN
-     MOSAÏQUE de chaque labyrinthe (la forme, pas les couloirs) ; maintiens V pour
-     dévoiler EN GRAND celui qui est choisi
+     DAMIER de chaque labyrinthe (une unité sur deux, la forme générale sans les
+     trajets) ; maintiens V pour dévoiler EN GRAND celui qui est choisi
 
 Installation :   pip install pygame
 Lancement   :    python labyrinthe.py
@@ -197,7 +197,7 @@ COULEURS_DIFFICULTE = [(90, 200, 120), (150, 200, 90), (240, 190, 60),
                        (240, 150, 50), (230, 70, 70)]
 LIGNE_FAVORIS = 96            # hauteur d'une ligne de la liste des favoris, en pixels
 NB_FAVORIS_VISIBLES = (HAUTEUR_VUE_PX - 100) // LIGNE_FAVORIS   # lignes visibles à l'écran
-CASES_PAR_BLOC_APERCU = 3     # aperçu des favoris : taille d'un bloc de pixelisation (cases)
+UNITES_APERCU = 20            # aperçu des favoris : le damier vise ~20 unités sur le grand côté
 
 # Couleurs du bilan de parcours
 MUR_BILAN = (28, 30, 48)
@@ -921,44 +921,38 @@ def image_detaillee(miniature, taille, monstre=None):
     return detaillee
 
 
-def contraste_mosaique(mosaique):
-    """Après réduction par blocs, tous les blocs ont des gris quasi identiques (ils
-    contiennent chacun un mélange semblable de murs et de couloirs). On étale donc les
-    nuances du plus sombre (blocs pleins de murs) au plus clair (blocs pleins de
-    couloirs) sur un dégradé sombre -> clair : la silhouette du labyrinthe devient
-    visible, sans qu'aucun couloir individuel ne se devine."""
-    valeurs = {}
-    for y in range(mosaique.get_height()):
-        for x in range(mosaique.get_width()):
-            valeurs[(x, y)] = sum(mosaique.get_at((x, y))[:3])
-    bas, haut = min(valeurs.values()), max(valeurs.values())
-    if haut - bas < 6:
-        return mosaique   # labyrinthe d'une densité homogène : rien à étaler
-    for (x, y), valeur in valeurs.items():
-        t = (valeur - bas) / (haut - bas)
-        mosaique.set_at((x, y), tuple(int(a + t * (b - a))
-                                      for a, b in zip((28, 32, 52), (172, 174, 162))))
-    return mosaique
+def damier_apercu(miniature):
+    """Voile une unité sur deux de la miniature, en damier : l'unité grandit avec le
+    labyrinthe (on vise UNITES_APERCU unités sur le plus grand côté). Le contraste entre
+    les cases révélées et les cases voilées est PROGRESSIF — une onde douce module la
+    luminosité au lieu d'un masque binaire — pour que l'œil lise la forme générale sans
+    pouvoir suivre le moindre couloir."""
+    largeur, hauteur = miniature.get_size()
+    unite = max(1, round(max(largeur, hauteur) / UNITES_APERCU))
+    voilee = miniature.copy()
+    for y in range(hauteur):
+        for x in range(largeur):
+            onde = (math.sin(math.pi * (x + 0.5) / unite)
+                    * math.sin(math.pi * (y + 0.5) / unite))
+            facteur = 0.62 + 0.38 * onde   # de 1 (case révélée) à 0.24 (case voilée)
+            r, g, b, _ = miniature.get_at((x, y))
+            voilee.set_at((x, y), (int(r * facteur), int(g * facteur), int(b * facteur)))
+    return voilee
 
 
 def fabrique_apercu(code, taille=(132, 80), monstre=None):
-    """Deux images d'un labyrinthe connu par son numéro : une version EN MOSAÏQUE (la
-    miniature réduite par blocs de CASES_PAR_BLOC_APERCU x CASES_PAR_BLOC_APERCU cases,
-    puis agrandie en carrés nets : la silhouette et les masses de murs se lisent, mais
-    un couloir est mélangé aux blocs voisins, impossible de suivre un trajet) et une
-    version DÉTAILLÉE (murs, couloirs, sortie et départ du monstre), qui remplit toute
-    la zone donnée. La mosaïque garde aussi un point jaune à la sortie."""
+    """Deux images d'un labyrinthe connu par son numéro : une version EN DAMIER (une
+    unité sur deux est voilée, avec une transition douce : la forme générale se lit,
+    mais aucun trajet ne peut être suivi d'une case à l'autre ; la taille d'une unité
+    grandit avec le labyrinthe) et une version DÉTAILLÉE (murs, couloirs, sortie et
+    départ du monstre), qui remplit toute la zone donnée. Le damier garde aussi un
+    point jaune à la sortie."""
     miniature = miniature_labyrinthe(code)
     largeur, hauteur = miniature.get_size()
-    mosaique = pygame.transform.smoothscale(
-        miniature, (max(1, -(-largeur // CASES_PAR_BLOC_APERCU)),
-                    max(1, -(-hauteur // CASES_PAR_BLOC_APERCU))))
-    floue = pygame.transform.scale(contraste_mosaique(mosaique), taille)
-    bx = (largeur - 2) * mosaique.get_width() // largeur
-    by = (hauteur - 2) * mosaique.get_height() // hauteur
+    floue = pygame.transform.smoothscale(damier_apercu(miniature), taille)
     pygame.draw.circle(floue, COULEUR_SORTIE,
-                       (int((bx + 0.5) * floue.get_width() / mosaique.get_width()),
-                        int((by + 0.5) * floue.get_height() / mosaique.get_height())),
+                       (int((largeur - 1.5) * floue.get_width() / largeur),
+                        int((hauteur - 1.5) * floue.get_height() / hauteur)),
                        max(2, floue.get_width() // 44))
     detaillee = image_detaillee(miniature, taille, monstre)
     return floue, detaillee
