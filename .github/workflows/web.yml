@@ -27,7 +27,7 @@ jobs:
       - name: Installer pygbag
         run: pip install pygbag
       - name: Construire le bundle web
-        run: pygbag --build --title "LABYRINTHE 2" --icon web/favicon.png web
+        run: pygbag --build --title "LABYRINTHE 2" --icon web/favicon.png --template web/template.tmpl --width 980 --height 654 web
       - name: Configurer GitHub Pages (activation automatique)
         uses: actions/configure-pages@v5
         with:
