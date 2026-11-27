@@ -28,8 +28,10 @@ jobs:
         run: pip install pygbag
       - name: Construire le bundle web
         run: pygbag --build web
-      - name: Configurer GitHub Pages
+      - name: Configurer GitHub Pages (activation automatique)
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Publier l'artefact
         uses: actions/upload-pages-artifact@v3
         with:
