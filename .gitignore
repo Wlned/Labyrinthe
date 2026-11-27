@@ -1,0 +1,4 @@
+__pycache__/
+build/
+web/build/
+sauvegarde_labyrinthe.json
