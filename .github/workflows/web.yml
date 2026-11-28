@@ -32,6 +32,10 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Ajouter les versions HTML (solo et défi) au site
+        run: |
+          cp labyrinthe.html web/build/web/labyrinthe.html
+          cp defi.html web/build/web/defi.html
       - name: Publier l'artefact
         uses: actions/upload-pages-artifact@v3
         with:
