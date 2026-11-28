@@ -104,6 +104,19 @@ function dessinerMonde(mondeCtx, etat, visibles, maintenant) {
             contexteMonde.fillRect(px + sx * bloc, py + sy * bloc, bloc, bloc);
           }
         }
+        if (grille[y][x] === MUR && etat.secrets && etat.secrets.has(caseCle)) {
+          const lumiereFissure = Math.max(0.35, intensiteLumiere(x + 0.5, y + 0.5,
+                                                                 centreX, centreY, scintillement, rayon));
+          contexteMonde.strokeStyle = css(assombrir([150, 150, 172], lumiereFissure));
+          contexteMonde.lineWidth = 1.5;
+          contexteMonde.beginPath();
+          contexteMonde.moveTo(px + 6, py + 8);
+          contexteMonde.lineTo(px + 12, py + 14);
+          contexteMonde.lineTo(px + 9, py + 20);
+          contexteMonde.moveTo(px + 12, py + 14);
+          contexteMonde.lineTo(px + 21, py + 17);
+          contexteMonde.stroke();
+        }
       } else {
         contexteMonde.fillStyle = css(palette[0]);
         contexteMonde.fillRect(px, py, TAILLE_CASE, TAILLE_CASE);
@@ -279,6 +292,12 @@ function dessinerEtoiles(cx, cy, rayon, ecart, nbGagnees) {
     dessinerEtoile(contexteEcran, x, cy, rayon, i < nbGagnees ? OR : GRIS_ETOILE, i < nbGagnees);
   }
 }
+function formaterTemps(secondes) {
+  const dixiemes = Math.round(secondes * 10);
+  const minutes = Math.floor(dixiemes / 600);
+  const reste = (dixiemes % 600) / 10;
+  return minutes + ":" + reste.toFixed(1).padStart(4, "0");
+}
 function formaterEcart(secondes) {
   secondes = Math.abs(secondes);
   return secondes < 60 ? secondes.toFixed(1) + " s" : formaterTemps(secondes);
@@ -357,12 +376,16 @@ function afficherVictoire(etat) {
   segment(contexteEcran, rectCode[0], rectCode[1] + rectCode[3], rectCode[0] + rectCode[2],
           rectCode[1] + rectCode[3], GRIS_CLAIR, 1);
 
+  const enDefi = typeof defi !== "undefined" && defi !== null;
   let aide1;
   if (etat.libre) aide1 = "R : nouveau labyrinthe   |   L : même labyrinthe   |   P : paramètres";
-  else if (etat.niveau < NB_NIVEAUX) aide1 = "Espace : niveau suivant   |   R : nouveau labyrinthe   |   L : même labyrinthe";
+  else if (etat.niveau < nbNiveaux()) aide1 = "Espace : niveau suivant   |   R : nouveau labyrinthe   |   L : même labyrinthe";
   else aide1 = "Tu as terminé tous les niveaux !   R : nouveau labyrinthe   |   L : même labyrinthe";
-  const aide2 = "V : voir le parcours   |   F : rejeu animé   |   clic sur le numéro : copier";
-  const aide3 = "J : cœur (favori) et difficulté ressentie   |   M : menu";
+  let aide2 = "V : voir le parcours   |   F : rejeu animé";
+  if (MONDE.aCodes && !enDefi) aide2 += "   |   clic sur le numéro : copier";
+  let aide3;
+  if (MONDE.aFavoris && !enDefi) aide3 = "J : cœur (favori) et difficulté ressentie   |   M : menu";
+  else aide3 = "M : menu";
   const aides = [aide1, aide2, aide3];
   for (let i = 0; i < 3; i++) {
     dessinerTexte(aides[i], cx, cy + 142 + 26 * i, POLICES.normale, BLANC, true, true);
@@ -400,12 +423,12 @@ function dessinerTrace(ctx, points, couleur, epaisseur) {
   for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
   ctx.stroke();
 }
-function dessinerCroix(ctx, centre, demi, epaisseur) {
+function dessinerCroix(ctx, centre, demi, epaisseur, couleur = TRACE_MONSTRE) {
   const cx = centre[0], cy = centre[1];
   segment(ctx, cx - demi, cy - demi, cx + demi, cy + demi, BLANC, epaisseur + 4);
   segment(ctx, cx - demi, cy + demi, cx + demi, cy - demi, BLANC, epaisseur + 4);
-  segment(ctx, cx - demi, cy - demi, cx + demi, cy + demi, TRACE_MONSTRE, epaisseur);
-  segment(ctx, cx - demi, cy + demi, cx + demi, cy - demi, TRACE_MONSTRE, epaisseur);
+  segment(ctx, cx - demi, cy - demi, cx + demi, cy + demi, couleur, epaisseur);
+  segment(ctx, cx - demi, cy + demi, cx + demi, cy - demi, couleur, epaisseur);
 }
 function fondBilan(etat) {
   const grille = etat.grille;
@@ -446,11 +469,15 @@ function dessinerSortieEtDepart(ctx, etat, taille, centre) {
   ctx.strokeRect(sx - demi, sy - demi, 2 * demi, 2 * demi);
   cercleContour(ctx, centre(etat.traceJoueur[0])[0], centre(etat.traceJoueur[0])[1], rayon + 1, BLANC, 3);
 }
+function couleurMonstre(i) {
+  return COULEURS_MONSTRES[i % COULEURS_MONSTRES.length];
+}
 function dessinerCroixDepartMonstre(ctx, etat, taille, centre) {
-  if (etat.monstre !== null) {
-    dessinerCroix(ctx, centre(etat.traceMonstre[0]), Math.max(Math.floor(taille / 2) + 6, 10),
-                  Math.max(4, Math.floor(taille / 6)));
-  }
+  etat.monstres.forEach((m, i) => {
+    if (!m.trace || !m.trace.length) return;
+    dessinerCroix(ctx, centre(m.trace[0]), Math.max(Math.floor(taille / 2) + 6, 10),
+                  Math.max(4, Math.floor(taille / 6)), couleurMonstre(i));
+  });
 }
 function construireBilan(etat) {
   const [surface, taille, decalageX, decalageY] = fondBilan(etat);
@@ -458,16 +485,20 @@ function construireBilan(etat) {
   const centre = (caseTab) => centreBilan(caseTab, taille, decalageX, decalageY);
 
   const [epaisseurMonstre, epaisseurJoueur, epaisseurCourt] = epaisseursTraces(taille);
-  dessinerTrace(ctx, etat.traceMonstre.map(centre), TRACE_MONSTRE, epaisseurMonstre);
+  etat.monstres.forEach((m, i) => {
+    if (m.trace && m.trace.length) {
+      dessinerTrace(ctx, m.trace.map(centre), couleurMonstre(i), epaisseurMonstre);
+    }
+  });
   dessinerTrace(ctx, etat.traceJoueur.map(centre), TRACE_JOUEUR, epaisseurJoueur);
   dessinerTrace(ctx, etat.cheminCourt.map(centre), TRACE_COURT, epaisseurCourt);
 
   dessinerSortieEtDepart(ctx, etat, taille, centre);
   const rayon = rayonMarques(taille);
   const arrivees = [[etat.traceJoueur[etat.traceJoueur.length - 1], TRACE_JOUEUR]];
-  if (etat.monstre !== null) {
-    arrivees.push([etat.traceMonstre[etat.traceMonstre.length - 1], TRACE_MONSTRE]);
-  }
+  etat.monstres.forEach((m, i) => {
+    if (m.trace && m.trace.length) arrivees.push([m.trace[m.trace.length - 1], couleurMonstre(i)]);
+  });
   for (const [caseTab, couleur] of arrivees) {
     const [cx, cy] = centre(caseTab);
     cerclePlein(ctx, cx, cy, rayon, couleur);
@@ -477,24 +508,16 @@ function construireBilan(etat) {
   return surface;
 }
 
-function dessinerMarque(genre, cx, cy) {
-  if (genre === "croix") dessinerCroix(contexteEcran, [cx, cy], 5, 3);
+function dessinerMarque(genre, cx, cy, couleur = TRACE_MONSTRE) {
+  if (genre === "croix") dessinerCroix(contexteEcran, [cx, cy], 5, 3, couleur);
   else if (genre === "disque") cerclePlein(contexteEcran, cx, cy, 6, BLANC);
   else cercleContour(contexteEcran, cx, cy, 6, BLANC, 2);
-}
-function dessinerLegendeMarques(police, x, y, elements) {
-  for (const [nom, genre] of elements) {
-    const demi = genre === "croix" ? 9 : 7;
-    dessinerMarque(genre, x + demi, y + 9);
-    dessinerTexte(nom, x + 2 * demi + 8, y, police, BLANC);
-    x += 2 * demi + 8 + largeurTexte(nom, police) + 24;
-  }
 }
 function texteTouchesBilan(etat) {
   let touches = "V : retour  |  F : rejeu  |  R : nouveau labyrinthe  |  L : même labyrinthe";
   if (etat.libre) touches += "  |  P : paramètres";
   touches += "  |  M : menu";
-  if (etat.statut === "gagne" && etat.niveau < NB_NIVEAUX) touches += "  |  Espace : niveau suivant";
+  if (etat.statut === "gagne" && etat.niveau < nbNiveaux()) touches += "  |  Espace : niveau suivant";
   return touches;
 }
 function dessinerBilan(police, etat) {
@@ -508,26 +531,46 @@ function dessinerBilan(police, etat) {
   contexteEcran.drawImage(etat.surfacesBilan.parcours, 0, 0);
 
   const y = HAUTEUR_VUE_PX;
-  const ligne1 = y + 5, ligne2 = y + 24, ligne3 = y + 43;
+  const ligne3 = y + 43;
   const largeur = LARGEUR_FENETRE;
-  const aUnMonstre = etat.monstre !== null;
 
-  let x = 14;
   const elements = [
     [TRACE_JOUEUR, "Ton parcours (" + (etat.traceJoueur.length - 1) + " pas)"],
     [TRACE_COURT, "Plus court chemin (" + (etat.cheminCourt.length - 1) + " pas)"],
   ];
-  if (aUnMonstre) elements.push([TRACE_MONSTRE, "Parcours du monstre (" + (etat.traceMonstre.length - 1) + " pas)"]);
-  for (const [couleur, t] of elements) {
-    segment(contexteEcran, x, ligne1 + 8, x + 28, ligne1 + 8, couleur, 5);
-    dessinerTexte(t, x + 36, ligne1, police, BLANC);
-    x += 36 + largeurTexte(t, police) + 26;
-  }
+  etat.monstres.forEach((m, i) => {
+    const nbPas = m.trace && m.trace.length ? m.trace.length - 1 : 0;
+    const nom = etat.monstres.length === 1 ? "Parcours du monstre (" + nbPas + " pas)"
+                                           : "Monstre " + (i + 1) + " (" + nbPas + ")";
+    elements.push([couleurMonstre(i), nom]);
+  });
+  const marques = [["départ", "anneau", BLANC]];
+  etat.monstres.forEach((m, i) => {
+    marques.push([etat.monstres.length === 1 ? "départ du monstre" : "départ M" + (i + 1),
+                  "croix", couleurMonstre(i)]);
+  });
+  marques.push(["position finale", "disque", BLANC]);
 
-  const marques = [["départ", "anneau"]];
-  if (aUnMonstre) marques.push(["départ du monstre", "croix"]);
-  marques.push(["position finale", "disque"]);
-  dessinerLegendeMarques(police, 14, ligne2, marques);
+  let x = 14, ligneCourante = 0;
+  const yLigne = (l) => y + 5 + 19 * l;
+  const poser = (largeurNecessaire) => {
+    if (x + largeurNecessaire > LARGEUR_FENETRE - 14 && ligneCourante < 1) { ligneCourante = 1; x = 14; }
+  };
+  for (const [couleur, nom] of elements) {
+    const largeurItem = 36 + largeurTexte(nom, police) + 26;
+    poser(largeurItem);
+    segment(contexteEcran, x, yLigne(ligneCourante) + 8, x + 28, yLigne(ligneCourante) + 8, couleur, 5);
+    dessinerTexte(nom, x + 36, yLigne(ligneCourante), police, BLANC);
+    x += largeurItem;
+  }
+  for (const [nom, genre, couleur] of marques) {
+    const demi = genre === "croix" ? 9 : 7;
+    const largeurItem = 2 * demi + 8 + largeurTexte(nom, police) + 24;
+    poser(largeurItem);
+    dessinerMarque(genre, x + demi, yLigne(ligneCourante) + 9, couleur);
+    dessinerTexte(nom, x + 2 * demi + 8, yLigne(ligneCourante), police, BLANC);
+    x += largeurItem;
+  }
 
   dessinerTexte(texteTouchesBilan(etat), 14, ligne3, police, GRIS_CLAIR);
   const code = "Labyrinthe n° " + etat.code;
@@ -554,13 +597,18 @@ function rectanglesRejeu() {
 }
 function preparerRejeu(etat, maintenant) {
   const [fond, taille, decalageX, decalageY] = fondBilan(etat);
-  const dernierMonstre = etat.tempsMonstre.length ? etat.tempsMonstre[etat.tempsMonstre.length - 1] : 0;
+  const dernierMonstre = Math.max(0, ...etat.monstres.map((m) =>
+    m.temps.length ? m.temps[m.temps.length - 1] : 0));
   const duree = Math.max(1, etat.fin !== null ? (etat.fin - etat.debut) : 0,
                          etat.tempsJoueur[etat.tempsJoueur.length - 1], dernierMonstre);
-  etat.rejeu = {
+  const rejeu = {
     fond: fond,
     geom: [taille, decalageX, decalageY],
-    calqueMonstre: document.createElement("canvas"),
+    calquesMonstres: etat.monstres.map((m, i) => {
+      const calque = document.createElement("canvas");
+      calque.width = LARGEUR_VUE_PX; calque.height = HAUTEUR_VUE_PX;
+      return { calque: calque, i: 0, couleur: couleurMonstre(i) };
+    }),
     calqueJoueur: document.createElement("canvas"),
     duree: duree,
     t: 0.0,
@@ -568,38 +616,52 @@ function preparerRejeu(etat, maintenant) {
     pause: false,
     dernierTick: maintenant,
     iJoueur: 0,
-    iMonstre: 0,
     glisse: null,
   };
-  etat.rejeu.calqueMonstre.width = LARGEUR_VUE_PX; etat.rejeu.calqueMonstre.height = HAUTEUR_VUE_PX;
-  etat.rejeu.calqueJoueur.width = LARGEUR_VUE_PX; etat.rejeu.calqueJoueur.height = HAUTEUR_VUE_PX;
+  rejeu.calqueJoueur.width = LARGEUR_VUE_PX; rejeu.calqueJoueur.height = HAUTEUR_VUE_PX;
+  etat.rejeu = rejeu;
   return etat.rejeu;
 }
 function placerRejeu(etat) {
   const rejeu = etat.rejeu;
   const [taille, decalageX, decalageY] = rejeu.geom;
   const [epaisseurMonstre, epaisseurJoueur] = epaisseursTraces(taille);
-  const calques = [
-    ["iMonstre", etat.tempsMonstre, etat.traceMonstre, rejeu.calqueMonstre, TRACE_MONSTRE, epaisseurMonstre],
-    ["iJoueur", etat.tempsJoueur, etat.traceJoueur, rejeu.calqueJoueur, TRACE_JOUEUR, epaisseurJoueur],
-  ];
-  for (const [cle, temps, trace, calque, couleur, epaisseur] of calques) {
-    const ctx = calque.getContext("2d");
-    const n = Math.min(temps.length, trace.length);
-    if (n === 0) continue;
-    let cible = bisectDroite(temps, rejeu.t, n) - 1;
+  etat.monstres.forEach((m, i) => {
+    const couche = rejeu.calquesMonstres[i];
+    const ctx = couche.calque.getContext("2d");
+    const n = Math.min(m.temps.length, m.trace.length);
+    if (n === 0) return;
+    let cible = bisectDroite(m.temps, rejeu.t, n) - 1;
     if (cible < 0) cible = 0;
-    if (cible < rejeu[cle]) {
+    if (cible < couche.i) {
       ctx.clearRect(0, 0, LARGEUR_VUE_PX, HAUTEUR_VUE_PX);
-      rejeu[cle] = 0;
+      couche.i = 0;
     }
-    for (let i = rejeu[cle]; i < cible; i++) {
-      const p1 = centreBilan(trace[i], taille, decalageX, decalageY);
-      const p2 = centreBilan(trace[i + 1], taille, decalageX, decalageY);
-      segment(ctx, p1[0], p1[1], p2[0], p2[1], couleur, epaisseur);
-      if (epaisseur >= 3) cerclePlein(ctx, p2[0], p2[1], Math.floor(epaisseur / 2), couleur);
+    for (let k = couche.i; k < cible; k++) {
+      const p1 = centreBilan(m.trace[k], taille, decalageX, decalageY);
+      const p2 = centreBilan(m.trace[k + 1], taille, decalageX, decalageY);
+      segment(ctx, p1[0], p1[1], p2[0], p2[1], couche.couleur, epaisseurMonstre);
+      if (epaisseurMonstre >= 3) cerclePlein(ctx, p2[0], p2[1], Math.floor(epaisseurMonstre / 2), couche.couleur);
     }
-    rejeu[cle] = cible;
+    couche.i = cible;
+  });
+  const ctxJoueur = rejeu.calqueJoueur.getContext("2d");
+  const tempsJoueur = etat.tempsJoueur, traceJoueur = etat.traceJoueur;
+  const nJoueur = Math.min(tempsJoueur.length, traceJoueur.length);
+  if (nJoueur > 0) {
+    let cible = bisectDroite(tempsJoueur, rejeu.t, nJoueur) - 1;
+    if (cible < 0) cible = 0;
+    if (cible < rejeu.iJoueur) {
+      ctxJoueur.clearRect(0, 0, LARGEUR_VUE_PX, HAUTEUR_VUE_PX);
+      rejeu.iJoueur = 0;
+    }
+    for (let i = rejeu.iJoueur; i < cible; i++) {
+      const p1 = centreBilan(traceJoueur[i], taille, decalageX, decalageY);
+      const p2 = centreBilan(traceJoueur[i + 1], taille, decalageX, decalageY);
+      segment(ctxJoueur, p1[0], p1[1], p2[0], p2[1], TRACE_JOUEUR, epaisseurJoueur);
+      if (epaisseurJoueur >= 3) cerclePlein(ctxJoueur, p2[0], p2[1], Math.floor(epaisseurJoueur / 2), TRACE_JOUEUR);
+    }
+    rejeu.iJoueur = cible;
   }
 }
 function bisectDroite(temps, valeur, n) {
@@ -657,16 +719,18 @@ function dessinerRejeu(police, etat) {
   contexteEcran.fillStyle = css(NOIR);
   contexteEcran.fillRect(0, 0, LARGEUR_FENETRE, HAUTEUR_FENETRE);
   contexteEcran.drawImage(rejeu.fond, 0, 0);
-  contexteEcran.drawImage(rejeu.calqueMonstre, 0, 0);
+  for (const couche of rejeu.calquesMonstres) contexteEcran.drawImage(couche.calque, 0, 0);
   contexteEcran.drawImage(rejeu.calqueJoueur, 0, 0);
   dessinerSortieEtDepart(contexteEcran, etat, taille, centre);
 
   const rayon = rayonMarques(taille);
-  if (etat.monstre !== null && etat.traceMonstre.length) {
-    const i = Math.min(rejeu.iMonstre, etat.traceMonstre.length - 1);
-    const [cx, cy] = centre(etat.traceMonstre[i]);
-    dessinerPoint(cx, cy, rayon, TRACE_MONSTRE);
-  }
+  etat.monstres.forEach((m, i) => {
+    if (!m.trace || !m.trace.length) return;
+    const couche = rejeu.calquesMonstres[i];
+    const idx = Math.min(couche.i, m.trace.length - 1);
+    const [cx, cy] = centre(m.trace[idx]);
+    dessinerPoint(cx, cy, rayon, couche.couleur);
+  });
   const ij = Math.min(rejeu.iJoueur, etat.traceJoueur.length - 1);
   const [cxj, cyj] = centre(etat.traceJoueur[ij]);
   dessinerPoint(cxj, cyj, rayon, TRACE_JOUEUR);

@@ -1,4 +1,4 @@
-# LABYRINTHE 2
+# LABYRINTHE
 
 Jeu de labyrinthe en français : retrouve la sortie sans te faire attraper par le monstre.
 Le brouillard de guerre cache les couloirs, le monstre rôde, et chaque labyrinthe a un
@@ -15,11 +15,12 @@ ligne sur GitHub Pages / Vercel.
 | Classique | [labyrinthe.html](labyrinthe.html) | Le jeu d'origine : 24 niveaux, favoris, codes de labyrinthes |
 | Trésors | [tresors.html](tresors.html) | Ramasse toutes les pièces pour ouvrir la sortie (cadenas) |
 | Secrets | [secrets.html](secrets.html) | Des murs fissurés s'ouvrent au passage : raccourcis cachés |
-| Chasse | [chasse.html](chasse.html) | Grands couloirs dégagés, mémoire courte, jusqu'à 3 monstres |
+| Chasse | [chasse.html](chasse.html) | Grands couloirs dégagés, mémoire courte, jusqu'à 4 monstres |
 | Arène locale | [arene.html](arene.html) | 2 joueurs sur un clavier : course, ou coureur contre monstre |
 | Défi en ligne | [defi.html](defi.html) | Course à deux par internet (WebRTC), départs synchronisés |
 
-Raccourcis utiles : `M` retour au menu, `X` sons on/off, `V` (favoris) prévisualisation,
+Raccourcis utiles : `M` retour au menu, `X` sons on/off, `F` favoris au menu,
+`V` bilan du parcours et `F` rejeu animé en fin de niveau,
 touche `Suppr` au menu pour effacer la progression.
 
 ## Structure du code

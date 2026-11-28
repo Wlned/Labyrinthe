@@ -106,6 +106,8 @@ const SOL_BILAN = [92, 92, 104];
 const TRACE_JOUEUR = [60, 200, 90];
 const TRACE_COURT = [250, 205, 50];
 const TRACE_MONSTRE = [150, 20, 45];
+const COULEURS_MONSTRES = [TRACE_MONSTRE, [230, 120, 40], [120, 60, 170],
+                           [200, 160, 30], [90, 110, 180], [40, 180, 170]];
 
 const DIRECTIONS = [[0, -1], [0, 1], [-1, 0], [1, 0]];
 

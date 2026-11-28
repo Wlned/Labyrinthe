@@ -26,27 +26,32 @@ function titreDeSection(numero) {
 // ceux que le monde autorise (mode libre, favoris, entrer un numéro)
 // plus le défi à deux quand la page le propose.
 function boutonsMenu() {
-  const boutons = [];
+  const boutons = ["mondes"];
   if (MONDE.aLibre) boutons.push("libre");
   if (MONDE.aFavoris) boutons.push("favoris");
   if (MONDE.aCodes) boutons.push("code");
   if (typeof defiDisponible === "function" && defiDisponible()) boutons.push("defi");
   return boutons;
 }
+function geometrieBoutonsMenu() {
+  const nombre = boutonsMenu().length;
+  if (nombre <= 3) return [230, 238];
+  if (nombre === 4) return [180, 193];
+  return [150, 160];
+}
 function rectangleBoutonMenu(cle) {
   const boutons = boutonsMenu();
   const rang = boutons.indexOf(cle);
   if (rang < 0) return null;
-  const largeur = boutons.length >= 4 ? 180 : 230;
-  const pas = boutons.length >= 4 ? 193 : 238;
+  const [largeur, pas] = geometrieBoutonsMenu();
   return [14 + rang * pas, 566, largeur, 34];
 }
 function rectangleBoutonLibre() { return rectangleBoutonMenu("libre") || [-1, -1, 0, 0]; }
 function rectangleBoutonFavoris() { return rectangleBoutonMenu("favoris") || [-1, -1, 0, 0]; }
 function rectangleBoutonCode() { return rectangleBoutonMenu("code") || [-1, -1, 0, 0]; }
+function rectangleBoutonMondes() { return rectangleBoutonMenu("mondes") || [-1, -1, 0, 0]; }
 function rectangleBoutonEffacer() {
-  const boutons = boutonsMenu();
-  const largeur = boutons.length >= 4 ? 180 : 230;
+  const [largeur] = geometrieBoutonsMenu();
   return [LARGEUR_FENETRE - 14 - largeur, 566, largeur, 34];
 }
 function rectangleNiveau(numero) {
@@ -205,6 +210,11 @@ function dessinerMenu(progression, selection, refus, confirmation = null, messag
   if (typeof defiDisponible === "function" && defiDisponible()) aide += "   |   D : défi à deux";
   aide += "   |   Suppr : effacer   |   M : mondes";
   dessinerTexte(aide, milieu, HAUTEUR_FENETRE - 12, POLICES.petite, GRIS_CLAIR, true, true);
+
+  const mondes = rectangleBoutonMondes();
+  rectPlein(contexteEcran, mondes[0], mondes[1], mondes[2], mondes[3], [40, 58, 110], 8);
+  rectContour(contexteEcran, mondes[0], mondes[1], mondes[2], mondes[3], [196, 160, 84], 2, 8);
+  dessinerTexte("Mondes", mondes[0] + mondes[2] / 2, mondes[1] + mondes[3] / 2, POLICES.normale, BLANC, true, true);
 
   const libre = rectangleBoutonLibre();
   if (MONDE.aLibre) {

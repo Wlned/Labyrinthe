@@ -57,7 +57,7 @@ function traiterToucheDefi(touche, maintenant) {
       envoyerDefi({ type: "pret", pret: defi.pretLocal });
     }
     else if (reseau !== null && reseau.hote) {
-      if (touche === "arrowright" && defi.niveau < NB_NIVEAUX) {
+      if (touche === "arrowright" && defi.niveau < nbNiveaux()) {
         defi.niveau += 1;
         envoyerDefi({ type: "niveau", niveau: defi.niveau });
       } else if (touche === "arrowleft" && defi.niveau > 1) {
@@ -241,7 +241,7 @@ function brancherConnexion(conn, hote) {
   conn.on("open", () => {
     if (reseau === null || reseau.conn !== conn) return;
     reseau.etat = "ouvert";
-    defi = { phase: "salon", niveau: hote ? Math.min(NB_NIVEAUX, Math.max(1, selection)) : 1,
+    defi = { phase: "salon", niveau: hote ? Math.min(nbNiveaux(), Math.max(1, selection)) : 1,
              pretLocal: false, pretAdversaire: false,
              adversaire: { x: 1, y: 1, rx: 1, ry: 1 },
              finEnvoyee: false, finAdversaire: null,
@@ -347,11 +347,11 @@ function traiterMessageDefi(msg) {
     if (defi !== null) defi.pretAdversaire = !!msg.pret;
   } else if (msg.type === "niveau") {
     if (defi !== null && reseau !== null && !reseau.hote && defi.phase === "salon") {
-      defi.niveau = Math.max(1, Math.min(NB_NIVEAUX, Math.floor(msg.niveau) || 1));
+      defi.niveau = Math.max(1, Math.min(nbNiveaux(), Math.floor(msg.niveau) || 1));
     }
   } else if (msg.type === "debut") {
     if (reseau !== null && !reseau.hote) {
-      lancerCourseDefi(Math.max(1, Math.min(NB_NIVEAUX, Math.floor(msg.niveau) || 1)),
+      lancerCourseDefi(Math.max(1, Math.min(nbNiveaux(), Math.floor(msg.niveau) || 1)),
                        Math.floor(msg.graine) || 0, Math.round(msg.cible) - offsetDefi());
     }
   } else if (msg.type === "pos") {
@@ -497,3 +497,7 @@ function dessinerDefiSalon(maintenant) {
   }
   dessinerTexte("M : quitter le salon", milieu, HAUTEUR_FENETRE - 12, POLICES.petite, GRIS_CLAIR, true, true);
 }
+
+// La page du défi s'ouvre directement sur l'écran « Défi à deux » :
+// le menu Classique reste accessible avec M depuis cet écran.
+mode = "defi-accueil";
