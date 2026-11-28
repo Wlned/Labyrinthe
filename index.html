@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LABYRINTHE — Choisis ton monde</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%2308080e'/><path d='M22 12v34h24' stroke='%23f0f0f0' stroke-width='11' fill='none' stroke-linecap='square'/><rect x='44' y='46' width='9' height='9' fill='%23facd32'/></svg>
+">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="hub">
+<main class="hub-cadre">
+  <h1 class="hub-titre">LABYRINTHE</h1>
+  <p class="hub-sous-titre">Choisis ton monde — <span class="touche">1</span> à <span class="touche">6</span> ou clic</p>
+  <section class="hub-grille" id="grille"></section>
+  <p class="hub-note">Ta progression est enregistrée dans ce navigateur (localStorage).</p>
+</main>
+<script>
+"use strict";
+const MONDES_HUB = [
+  { cible: "labyrinthe.html", nom: "Classique", couleur: "#324682",
+    texte: "Le jeu d'origine : 24 niveaux, brouillard de guerre, un monstre, favoris et codes partagés.",
+    monde: "classique", total: 24 },
+  { cible: "tresors.html", nom: "Trésors", couleur: "#be961e",
+    texte: "Ramasse toutes les pièces pour ouvrir la sortie. Le monstre arrive dès le niveau 5.",
+    monde: "tresors", total: 12 },
+  { cible: "secrets.html", nom: "Secrets", couleur: "#5a6eb4",
+    texte: "Des murs fissurés cachent des passages secrets : fronce-les pour ouvrir un raccourci.",
+    monde: "secrets", total: 12 },
+  { cible: "chasse.html", nom: "Chasse", couleur: "#962832",
+    texte: "Grands labyrinthes dégagés, mémoire courte, plusieurs monstres aux trousses. Courage.",
+    monde: "chasse", total: 12 },
+  { cible: "arene.html", nom: "Arène locale", couleur: "#3c8c50",
+    texte: "Deux joueurs sur le même clavier : course contre la montre, ou coureur contre monstre.",
+    monde: null, total: 0 },
+  { cible: "defi.html", nom: "Défi en ligne", couleur: "#4682f5",
+    texte: "Course à deux par internet (WebRTC) : même labyrinthe, même chrono, un seul gagnant.",
+    monde: null, total: 0 },
+];
+
+function progressionHub() {
+  try {
+    const brut = localStorage.getItem("labyrinthe_progression");
+    return brut ? JSON.parse(brut) : {};
+  } catch (e) { return {}; }
+}
+function terminesMonde(donnees, monde) {
+  if (!donnees || !donnees.mondes || !donnees.mondes[monde] || !Array.isArray(donnees.mondes[monde].termines)) return 0;
+  return donnees.mondes[monde].termines.length;
+}
+function meilleureEtoile(donnees, monde) {
+  if (!donnees || !donnees.mondes || !donnees.mondes[monde] || !donnees.mondes[monde].records) return 0;
+  let max = 0;
+  for (const r of Object.values(donnees.mondes[monde].records)) {
+    if (r && typeof r.etoiles === "number" && r.etoiles > max) max = r.etoiles;
+  }
+  return max;
+}
+function dessinerHub() {
+  const donnees = progressionHub();
+  const grille = document.getElementById("grille");
+  grille.innerHTML = "";
+  MONDES_HUB.forEach((m, i) => {
+    const carte = document.createElement("a");
+    carte.className = "hub-carte";
+    carte.href = m.cible;
+    carte.style.setProperty("--couleur", m.couleur);
+    const effectue = m.monde === null ? null : terminesMonde(donnees, m.monde);
+    const etoiles = m.monde === null ? 0 : meilleureEtoile(donnees, m.monde);
+    carte.innerHTML =
+      '<span class="hub-numero">' + (i + 1) + "</span>" +
+      '<h2 class="hub-nom">' + m.nom + "</h2>" +
+      '<p class="hub-texte">' + m.texte + "</p>" +
+      (effectue === null
+        ? '<span class="hub-etat">local · 2 joueurs</span>'
+        : '<span class="hub-etat">' + effectue + " / " + m.total + " terminés" +
+          (etoiles > 0 ? " · ★ " + etoiles.toFixed(1) : "") + "</span>");
+    grille.appendChild(carte);
+  });
+}
+window.addEventListener("keydown", (e) => {
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= MONDES_HUB.length) location.href = MONDES_HUB[n - 1].cible;
+});
+dessinerHub();
+</script>
+</body>
+</html>
