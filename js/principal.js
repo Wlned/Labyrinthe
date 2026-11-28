@@ -206,7 +206,7 @@ function traiterTouche(touche, ctrl, maintenant) {
         const decalage = maintenant - etat.pauseChrono;
         delete etat.pauseChrono;
         etat.debut += decalage;
-        etat.prochainPasMonstre += decalage;
+        for (const m of etat.monstres) m.prochainPas += decalage;
         etat.messageJusqua += decalage;
         etat.secousseJusqua += decalage;
       }
@@ -224,7 +224,7 @@ function traiterTouche(touche, ctrl, maintenant) {
     const enDefi = typeof defi !== "undefined" && defi !== null;
     const courseDefi = typeof courseDefiActive === "function" ? courseDefiActive() : true;
     const dansRejeu = etat.statut !== "en_cours" && etat.bilanAffiche && etat.bilanVue === "rejeu";
-    if (touche === "j" && MONDE.aFavoris && etat.statut !== "en_cours") {
+    if (touche === "j" && MONDE.aFavoris && !enDefi && etat.statut !== "en_cours") {
       // J : mettre (ou changer) le cœur de favori, avec la difficulté ressentie
       notation = ouvrirNotation(etat.code, progression.favoris[etat.code] || null, etat);
     }
@@ -319,6 +319,7 @@ function traiterSouris(type, x, y, maintenant) {
       if (effacer) faireEffacer(maintenant);
     } else {
       if (dansRect(x, y, rectangleBoutonEffacer())) confirmation = "non";
+      if (dansRect(x, y, rectangleBoutonMondes())) actionDemandee = ["mondes"];
       if (MONDE.aLibre && dansRect(x, y, rectangleBoutonLibre())) actionDemandee = ["reglage"];
       if (MONDE.aFavoris && dansRect(x, y, rectangleBoutonFavoris())) actionDemandee = ["favoris"];
       if (MONDE.aCodes && dansRect(x, y, rectangleBoutonCode())) actionDemandee = ["saisie"];
@@ -419,6 +420,7 @@ function dessinerFondu(opacite) {
 }
 
 function dessinerJeu(etatPartie, visibles, maintenant) {
+  const enDefi = typeof defi !== "undefined" && defi !== null;
   // Écran de bilan (touche V) : tout le labyrinthe et les parcours
   if (etatPartie.statut !== "en_cours" && etatPartie.bilanAffiche) {
     dessinerBilan(POLICES.petite, etatPartie);
@@ -464,7 +466,8 @@ function dessinerJeu(etatPartie, visibles, maintenant) {
          + (etatPartie.libre ? "   |   P : paramètres" : ""),
        "V : voir le parcours   |   F : rejeu animé",
        etatPartie.favoriExistant
-         ? "Déjà dans tes favoris : J pour changer   |   clic sur le numéro : copier"
+         ? ("Déjà dans tes favoris : J pour changer"
+            + (MONDE.aCodes && !enDefi ? "   |   clic sur le numéro : copier" : ""))
          : (MONDE.aFavoris ? "J : mettre un cœur (ajouter à tes favoris)" : "")]);
     // Le numéro du labyrinthe est souligné : on peut cliquer dessus pour le copier
     const rectCode = rectangleLigneCentree(POLICES.normale, "Labyrinthe n° " + etatPartie.code, 25);
@@ -532,6 +535,8 @@ function boucle(horodatage) {
         mode = "copie";
       } else if (action[0] === "defi" && typeof ouvrirEcranDefi === "function") {
         ouvrirEcranDefi();
+      } else if (action[0] === "mondes") {
+        location.href = "index.html";
       } else {
         if (action[1] !== null && action[1] !== undefined) selection = action[1];
         mode = "menu";

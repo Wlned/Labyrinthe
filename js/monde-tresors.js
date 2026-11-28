@@ -5,10 +5,10 @@
 // niveau 5, et un deuxième rôde à partir du niveau 8.
 // ----------------------------------------------------------------------
 function tresorsParametres(niveau) {
-  const largeur = Math.min(19 + 2 * (niveau - 1), 39);
-  const hauteur = Math.min(13 + 2 * (niveau - 1), 25);
+  const largeur = Math.min(19 + 2 * (niveau - 1), 45);
+  const hauteur = Math.min(13 + 2 * (niveau - 1), 29);
   let delai = null;
-  if (niveau >= 5) delai = Math.max(500, 820 - 30 * (niveau - 5));
+  if (niveau >= 5) delai = Math.max(420, 820 - 20 * (niveau - 5));
   return [largeur, hauteur, delai];
 }
 
@@ -17,11 +17,12 @@ const MONDE = Object.assign({}, MONDE_PAR_DEFAUT, {
   nom: "Trésors",
   sousTitre: "Ramasse toutes les pièces pour ouvrir la sortie",
   couleur: [190, 150, 30],
-  nbNiveaux: 12,
-  sections: [[1, "Trésors — premières salles"], [7, "Trésors — salles profondes"]],
+  nbNiveaux: 24,
+  sections: [[1, "Trésors — premières salles"], [9, "Trésors — salles profondes"],
+             [17, "Trésors — la caverne finale"]],
   parametres: tresorsParametres,
-  pieces: (niveau) => 3 + Math.ceil(niveau / 2),
-  monstres: { nombre: (niveau) => (niveau >= 8 ? 2 : (niveau >= 5 ? 1 : 0)), delais: [800] },
+  pieces: (niveau) => Math.min(3 + Math.ceil(niveau / 2), 14),
+  monstres: { nombre: (niveau) => (niveau >= 20 ? 2 : (niveau >= 5 ? 1 : 0)), delais: [800, 900] },
   seuilsEtoiles: [0.7, 1.5],
   aFavoris: false,
   aLibre: false,

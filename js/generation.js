@@ -94,50 +94,63 @@ function tresserGrille(grille, rng, force) {
   }
 }
 
-// Pièces sur des cases couloir, jamais au départ ni à la sortie,
-// et pas deux pièces sur la même case.
-function placerPieces(grille, rng, nb, depart, sortie, posMonstre) {
+// Pièces dans les endroits RECULÉS du labyrinthe : loin du départ et hors
+// des carrefours (une pièce au coin d'un croisement se ramasse en passant).
+// On garde les cases les plus profondes du labyrinthe et on tire au sort
+// parmi elles pour que deux parties ne ressemblent pas toujours.
+function placerPieces(grille, rng, nb, depart, sortie, posMonstre, distances) {
   const hauteur = grille.length, largeur = grille[0].length;
-  const libres = [];
+  const candidates = [];
   for (let y = 1; y < hauteur - 1; y++) {
     for (let x = 1; x < largeur - 1; x++) {
       if (grille[y][x] !== COULOIR) continue;
       if (x === depart[0] && y === depart[1]) continue;
       if (x === sortie[0] && y === sortie[1]) continue;
       if (posMonstre !== null && x === xDeCle(posMonstre) && y === yDeCle(posMonstre)) continue;
-      libres.push([x, y]);
+      let degre = 0;
+      for (const [dx, dy] of DIRECTIONS) {
+        if (grille[y + dy][x + dx] === COULOIR) degre++;
+      }
+      const profondeur = distances ? (distances.get(cleCase(x, y)) || 0) : 0;
+      candidates.push({ x: x, y: y, degre: degre, profondeur: profondeur });
     }
   }
-  melanger(rng, libres);
-  return libres.slice(0, Math.min(nb, libres.length));
+  if (candidates.length === 0) return [];
+  let retenues = candidates.filter((c) => c.degre <= 2);      // couloirs et culs-de-sac
+  if (retenues.length < nb) retenues = candidates;            // pas assez : on accepte les croisements
+  retenues = retenues.slice().sort((a, b) => b.profondeur - a.profondeur);
+  const palier = Math.max(nb, Math.ceil(retenues.length / 3)); // parmi le tiers le plus reculé
+  const pool = retenues.slice(0, palier);
+  melanger(rng, pool);
+  return pool.slice(0, Math.min(nb, pool.length)).map((c) => [c.x, c.y]);
 }
 
-// Faux murs : un mur entre deux cases couloir opposées. Il reste affiché
-// comme un mur jusqu'à ce que le joueur passe au travers (logique.js).
+// Faux murs (passages secrets) : un mur entre deux cases couloir opposées.
+// On ne garde que ceux qui RACCOURCISSENT vraiment le chemin : le gain est
+// le nombre de pas économisés pour rejoindre la sortie de l'autre côté du
+// mur. Le joueur voit les fissures sur ces murs (rendu.js) et passe au
+// travers pour les ouvrir (logique.js).
 function placerSecrets(grille, rng, nb, depart, sortie) {
   const hauteur = grille.length, largeur = grille[0].length;
+  const dSortie = calculerDistances(grille, sortie);
   const candidats = [];
   for (let y = 2; y < hauteur - 2; y++) {
     for (let x = 2; x < largeur - 2; x++) {
       if (grille[y][x] !== MUR) continue;
-      if (x === depart[0] && y === depart[1]) continue;
-      if (x === sortie[0] && y === sortie[1]) continue;
       const horizontal = grille[y][x - 1] === COULOIR && grille[y][x + 1] === COULOIR;
       const vertical = grille[y - 1][x] === COULOIR && grille[y + 1][x] === COULOIR;
-      if (horizontal || vertical) candidats.push([x, y]);
+      if (!horizontal && !vertical) continue;
+      const dA = horizontal ? dSortie.get(cleCase(x - 1, y)) : dSortie.get(cleCase(x, y - 1));
+      const dB = horizontal ? dSortie.get(cleCase(x + 1, y)) : dSortie.get(cleCase(x, y + 1));
+      if (dA === undefined || dB === undefined) continue;
+      const gain = Math.abs(dA - dB) - 1;   // pas économisés en traversant ici
+      if (gain >= 3) candidats.push([x, y, gain]);
     }
   }
+  if (candidats.length === 0) return [];
   melanger(rng, candidats);
-  const choisis = [];
-  const vus = new Set();
-  for (const [x, y] of candidats) {
-    if (choisis.length >= nb) break;
-    const cle = cleCase(x, y);
-    if (vus.has(cle)) continue;
-    vus.add(cle);
-    choisis.push([x, y]);
-  }
-  return choisis;
+  candidats.sort((a, b) => b[2] - a[2]);    // les raccourcis les plus rentables d'abord
+  return candidats.slice(0, Math.min(nb, candidats.length)).map((c) => [c[0], c[1]]);
 }
 
 // Tressage pour le monde courant (le classique ne fait rien).
@@ -259,12 +272,18 @@ function aUneIssueDeSecours(grille, chemin, tailleSuffisante = 12) {
   return false;
 }
 
+function arrondiPython(valeur) {
+  const bas = Math.floor(valeur), d = valeur - bas;
+  if (d < 0.5) return bas;
+  if (d > 0.5) return bas + 1;
+  return (bas % 2 === 0) ? bas : bas + 1;   // Python : 0.5 s'arrondit vers l'entier PAIR
+}
 function ligneDeVueDegagee(grille, x0, y0, x1, y1) {
   const pas = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
   if (pas === 0) return true;
   for (let i = 1; i < pas; i++) {
-    const x = Math.round(x0 + (x1 - x0) * i / pas);
-    const y = Math.round(y0 + (y1 - y0) * i / pas);
+    const x = arrondiPython(x0 + (x1 - x0) * i / pas);
+    const y = arrondiPython(y0 + (y1 - y0) * i / pas);
     if (grille[y][x] === MUR) return false;
   }
   return true;

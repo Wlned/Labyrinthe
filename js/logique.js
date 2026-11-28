@@ -14,12 +14,13 @@ function deplacerJoueur(etat, dx, dy) {
   } else if (etat.secrets && etat.secrets.has(cle)) {
     // Passage secret : le faux mur s'ouvre quand on passe au travers
     etat.secrets.delete(cle);
-    etat.secretsOuverts.add(cle);
     etat.grille[ny][nx] = COULOIR;
     etat.casesLibres[cle] = 1;
     joueur.x = nx; joueur.y = ny;
     etat.traceJoueur.push([nx, ny]);
     etat.tempsJoueur.push(Math.round(performance.now()) - etat.debut);
+    etat.bulle = "Un passage secret s'ouvre !";
+    etat.messageJusqua = Math.round(performance.now()) + 2500;
     if (typeof jouerSonSecret === "function") jouerSonSecret();
   }
   verifierFin(etat);

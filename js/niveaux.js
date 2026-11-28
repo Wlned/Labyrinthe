@@ -119,7 +119,7 @@ function creerNiveau(niveau, graine = null, dejaJoue = false, reglages = null,
   const secrets = (!libre && MONDE.secrets)
     ? placerSecrets(grille, rng, MONDE.secrets(niveau), depart, sortie) : [];
   const pieces = (!libre && MONDE.pieces)
-    ? placerPieces(grille, rng, MONDE.pieces(niveau), depart, sortie, posMonstre) : [];
+    ? placerPieces(grille, rng, MONDE.pieces(niveau), depart, sortie, posMonstre, distances) : [];
 
   const monstres = [];
   if (posMonstre !== null) {
@@ -187,12 +187,10 @@ function creerNiveau(niveau, graine = null, dejaJoue = false, reglages = null,
     pieces: pieces.map(([x, y]) => ({ x: x, y: y, prise: false })),
     piecesRestantes: pieces.length,
     secrets: new Set(secrets.map(([x, y]) => cleCase(x, y))),
-    secretsOuverts: new Set(),
     cheminMin: distances.get(cleCase(sortie[0], sortie[1])),
     explorees: new Map(),
     camera: { x: 0.0, y: 0.0 },
     delaiMonstre: delai,
-    prochainPasMonstre: maintenant + PAUSE_DEPART,
     statut: "en_cours",
     chronoActif: false,
     debut: maintenant,
@@ -229,18 +227,12 @@ function creerNiveau(niveau, graine = null, dejaJoue = false, reglages = null,
 function demarrerChrono(etat, maintenant) {
   etat.chronoActif = true;
   etat.debut = maintenant;
-  etat.prochainPasMonstre = maintenant + PAUSE_DEPART;
+  for (const m of etat.monstres) m.prochainPas = maintenant + PAUSE_DEPART;
 }
 function tempsEcoule(etat, maintenant) {
   if (!etat.chronoActif) return 0.0;
   const fin = etat.fin !== null ? etat.fin : maintenant;
   return Math.max(0.0, (fin - etat.debut) / 1000);
-}
-function formaterTemps(secondes) {
-  const dixiemes = Math.round(secondes * 10);
-  const minutes = Math.floor(dixiemes / 600);
-  const reste = (dixiemes % 600) / 10;
-  return minutes + ":" + reste.toFixed(1).padStart(4, "0");
 }
 function calculerEtoiles(temps, cheminMin) {
   const [secondes3, secondes2] = MONDE.seuilsEtoiles || [SECONDES_PAR_CASE_3_ETOILES, SECONDES_PAR_CASE_2_ETOILES];
