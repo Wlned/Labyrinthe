@@ -3,7 +3,7 @@
 // SAUVEGARDE (localStorage — même clé et même format que la version pygbag)
 // ----------------------------------------------------------------------
 function chargerProgression() {
-  const progression = { termines: new Set(), records: {}, favoris: {},
+  const progression = { termines: new Set(), records: {}, favoris: {}, mondes: {}, sons: true,
                         libre: Object.assign({}, REGLAGES_LIBRES_DEFAUT) };
   let donnees = null;
   try {
@@ -12,6 +12,7 @@ function chargerProgression() {
   } catch (e) { donnees = null; }
   if (!donnees || typeof donnees !== "object") return progression;
 
+  progression.sons = donnees.sons !== false;
   progression.libre = reglagesValides(donnees.libre);
   const decalage = donnees.version === null || donnees.version === undefined ? NB_NIVEAUX_FACILES : 0;
   if (Array.isArray(donnees.niveaux_termines)) {
@@ -50,17 +51,50 @@ function chargerProgression() {
       if (decoderCode(code) !== null) progression.favoris[code] = favori;
     }
   }
+  if (donnees.mondes && typeof donnees.mondes === "object") {
+    for (const id of Object.keys(donnees.mondes)) {
+      const brut = donnees.mondes[id];
+      if (!brut || typeof brut !== "object") continue;
+      const monde = { termines: new Set(), records: {} };
+      if (Array.isArray(brut.termines)) {
+        for (const n of brut.termines) {
+          if (Number.isInteger(n) && n >= 1) monde.termines.add(n);
+        }
+      }
+      if (brut.records && typeof brut.records === "object") {
+        for (const cle of Object.keys(brut.records)) {
+          const valeur = brut.records[cle];
+          const temps = valeur && typeof valeur.temps === "number" ? valeur.temps : NaN;
+          const etoiles = valeur && Number.isInteger(valeur.etoiles) ? valeur.etoiles : NaN;
+          if (isFinite(temps) && temps > 0 && etoiles >= 1 && etoiles <= 3) {
+            monde.records[cle] = { temps: temps, etoiles: etoiles };
+            monde.termines.add(Number.isInteger(+cle) ? +cle : cle);
+          }
+        }
+      }
+      progression.mondes[id] = monde;
+    }
+  }
   return progression;
 }
 
 function sauvegarderProgression(progression) {
   const records = {};
   for (const n of Object.keys(progression.records)) records[n] = progression.records[n];
+  const mondes = {};
+  for (const id of Object.keys(progression.mondes || {})) {
+    const monde = progression.mondes[id];
+    const recordsMonde = {};
+    for (const n of Object.keys(monde.records)) recordsMonde[n] = monde.records[n];
+    mondes[id] = { termines: Array.from(monde.termines), records: recordsMonde };
+  }
   const donnees = {
     version: VERSION_SAUVEGARDE,
     niveaux_termines: Array.from(progression.termines).sort((a, b) => a - b),
     records: records,
     favoris: progression.favoris,
+    mondes: mondes,
+    sons: progression.sons !== false,
     libre: progression.libre,
   };
   try {
@@ -75,12 +109,22 @@ function effacerProgression(progression) {
   progression.termines.clear();
   progression.records = {};
   progression.favoris = {};
+  progression.mondes = {};
   return sauvegarderProgression(progression);
 }
 
 function enregistrerVictoire(etat, progression) {
   if (etat.statut !== "gagne" || etat.victoireEnregistree) return;
   etat.victoireEnregistree = true;
+
+  // Un défi n'écrit jamais dans la progression : ni records, ni terminés, ni favoris
+  if (typeof defi !== "undefined" && defi !== null) {
+    const temps = tempsEcoule(etat, etat.fin);
+    etat.resultat = { temps: temps, etoiles: calculerEtoiles(temps, etat.cheminMin),
+                      record: false, meilleur: null, dejaJoue: true, ecart: null,
+                      favori: null, recordFavori: false };
+    return;
+  }
 
   const niveau = etat.niveau;
   const temps = tempsEcoule(etat, etat.fin);
@@ -93,10 +137,11 @@ function enregistrerVictoire(etat, progression) {
   }
 
   const etoiles = calculerEtoiles(temps, etat.cheminMin);
-  const ancien = progression.records[niveau] || null;
+  const espace = espaceMonde(progression);
+  const ancien = espace.records[niveau] || null;
 
   if (etat.dejaJoue) {
-    if (!etat.parCode) progression.termines.add(niveau);
+    if (!etat.parCode) espace.termines.add(niveau);
     sauvegarderProgression(progression);
     etat.resultat = { temps: temps, etoiles: etoiles, record: false,
                       meilleur: ancien ? ancien.temps : null, dejaJoue: true,
@@ -109,8 +154,8 @@ function enregistrerVictoire(etat, progression) {
   const meilleurTemps = recordBattu ? temps : ancien.temps;
   const meilleuresEtoiles = ancien ? Math.max(etoiles, ancien.etoiles) : etoiles;
 
-  progression.records[niveau] = { temps: Math.round(meilleurTemps * 100) / 100, etoiles: meilleuresEtoiles };
-  progression.termines.add(niveau);
+  espace.records[niveau] = { temps: Math.round(meilleurTemps * 100) / 100, etoiles: meilleuresEtoiles };
+  espace.termines.add(niveau);
   sauvegarderProgression(progression);
 
   etat.resultat = { temps: temps, etoiles: etoiles, record: recordBattu, meilleur: meilleurTemps,
@@ -201,6 +246,11 @@ function noterFavori(progression, code, difficulte) {
 }
 
 function majFavoriApresVictoire(etat, progression, temps, etoiles) {
+  if (!MONDE.aFavoris) {
+    etat.resultat.favori = null;
+    etat.resultat.recordFavori = false;
+    return;
+  }
   const favori = progression.favoris[etat.code];
   if (favori === undefined) {
     etat.resultat.favori = null;

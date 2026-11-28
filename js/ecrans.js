@@ -12,14 +12,42 @@ const SECTIONS_MENU = [
   [NB_NIVEAUX_FACILES + NB_NIVEAUX_CLASSIQUES + 1, "Niveaux extrêmes"],
 ];
 function titreDeSection(numero) {
-  for (let i = 0; i < SECTIONS_MENU.length; i++) {
-    if (numero === SECTIONS_MENU[i][0]) {
-      const debut = SECTIONS_MENU[i][0];
-      const fin = i + 1 < SECTIONS_MENU.length ? SECTIONS_MENU[i + 1][0] - 1 : NB_NIVEAUX;
-      return SECTIONS_MENU[i][1] + " (" + debut + " à " + fin + ")";
+  const sections = sectionsDuMonde();
+  for (let i = 0; i < sections.length; i++) {
+    if (numero === sections[i][0]) {
+      const debut = sections[i][0];
+      const fin = i + 1 < sections.length ? sections[i + 1][0] - 1 : nbNiveaux();
+      return sections[i][1] + " (" + debut + " à " + fin + ")";
     }
   }
   return null;
+}
+// Les boutons optionnels du bas, placés de gauche à droite selon
+// ceux que le monde autorise (mode libre, favoris, entrer un numéro)
+// plus le défi à deux quand la page le propose.
+function boutonsMenu() {
+  const boutons = [];
+  if (MONDE.aLibre) boutons.push("libre");
+  if (MONDE.aFavoris) boutons.push("favoris");
+  if (MONDE.aCodes) boutons.push("code");
+  if (typeof defiDisponible === "function" && defiDisponible()) boutons.push("defi");
+  return boutons;
+}
+function rectangleBoutonMenu(cle) {
+  const boutons = boutonsMenu();
+  const rang = boutons.indexOf(cle);
+  if (rang < 0) return null;
+  const largeur = boutons.length >= 4 ? 180 : 230;
+  const pas = boutons.length >= 4 ? 193 : 238;
+  return [14 + rang * pas, 566, largeur, 34];
+}
+function rectangleBoutonLibre() { return rectangleBoutonMenu("libre") || [-1, -1, 0, 0]; }
+function rectangleBoutonFavoris() { return rectangleBoutonMenu("favoris") || [-1, -1, 0, 0]; }
+function rectangleBoutonCode() { return rectangleBoutonMenu("code") || [-1, -1, 0, 0]; }
+function rectangleBoutonEffacer() {
+  const boutons = boutonsMenu();
+  const largeur = boutons.length >= 4 ? 180 : 230;
+  return [LARGEUR_FENETRE - 14 - largeur, 566, largeur, 34];
 }
 function rectangleNiveau(numero) {
   const ligne = Math.floor((numero - 1) / COLONNES_MENU);
@@ -81,10 +109,6 @@ function dessinerCoeur(cx, cy, taille, couleur, rempli = true) {
   }
 }
 
-function rectangleBoutonLibre() { return [14, 566, 230, 34]; }
-function rectangleBoutonFavoris() { return [252, 566, 230, 34]; }
-function rectangleBoutonCode() { return [490, 566, 230, 34]; }
-function rectangleBoutonEffacer() { return [LARGEUR_FENETRE - 14 - 230, 566, 230, 34]; }
 function rectanglesConfirmation() {
   const panneau = [Math.floor((LARGEUR_FENETRE - 600) / 2), Math.floor((HAUTEUR_FENETRE - 250) / 2), 600, 250];
   const boutonNon = [panneau[0] + 50, panneau[1] + 150, 220, 44];
@@ -119,14 +143,15 @@ function dessinerConfirmation(choix) {
 function dessinerMenu(progression, selection, refus, confirmation = null, message = null) {
   contexteEcran.fillStyle = css(NOIR);
   contexteEcran.fillRect(0, 0, LARGEUR_FENETRE, HAUTEUR_FENETRE);
-  const termines = progression.termines;
-  const records = progression.records;
+  const termines = terminesDuMonde();
+  const records = recordsDuMonde();
   const debloque = niveauDebloqueMax(termines);
   const milieu = LARGEUR_FENETRE / 2;
 
-  dessinerTexte("LABYRINTHE", milieu, 60, POLICES.titre, BLANC, true, true);
+  const titre = estMondeClassique() ? "LABYRINTHE" : "LABYRINTHE — " + MONDE.nom.toUpperCase();
+  dessinerTexte(titre, milieu, 60, POLICES.titre, BLANC, true, true);
 
-  for (let numero = 1; numero <= NB_NIVEAUX; numero++) {
+  for (let numero = 1; numero <= nbNiveaux(); numero++) {
     const rect = rectangleNiveau(numero);
     const nomSection = titreDeSection(numero);
     if (nomSection !== null) {
@@ -170,31 +195,50 @@ function dessinerMenu(progression, selection, refus, confirmation = null, messag
   dessinerTexte(message !== null ? message[0] : info, milieu, 542, POLICES.normale,
                 message !== null ? message[1] : couleurInfo, true, true);
 
-  dessinerTexte("Niveaux terminés : " + termines.size + " / " + NB_NIVEAUX, milieu, 620,
+  dessinerTexte("Niveaux terminés : " + termines.size + " / " + nbNiveaux(), milieu, 620,
                 POLICES.normale, GRIS_CLAIR, true, true);
 
-  dessinerTexte("Clic ou Entrée : jouer   |   C : un numéro   |   F : favoris   |   L : mode libre"
-              + "   |   Suppr : effacer", milieu, HAUTEUR_FENETRE - 12, POLICES.petite, GRIS_CLAIR, true, true);
+  let aide = "Clic ou Entrée : jouer";
+  if (MONDE.aCodes) aide += "   |   C : un numéro";
+  if (MONDE.aFavoris) aide += "   |   F : favoris";
+  if (MONDE.aLibre) aide += "   |   L : mode libre";
+  if (typeof defiDisponible === "function" && defiDisponible()) aide += "   |   D : défi à deux";
+  aide += "   |   Suppr : effacer   |   M : mondes";
+  dessinerTexte(aide, milieu, HAUTEUR_FENETRE - 12, POLICES.petite, GRIS_CLAIR, true, true);
 
   const libre = rectangleBoutonLibre();
-  rectPlein(contexteEcran, libre[0], libre[1], libre[2], libre[3], [40, 58, 110], 8);
-  rectContour(contexteEcran, libre[0], libre[1], libre[2], libre[3], [84, 112, 196], 2, 8);
-  dessinerTexte("Mode libre", libre[0] + libre[2] / 2, libre[1] + libre[3] / 2, POLICES.normale, BLANC, true, true);
+  if (MONDE.aLibre) {
+    rectPlein(contexteEcran, libre[0], libre[1], libre[2], libre[3], [40, 58, 110], 8);
+    rectContour(contexteEcran, libre[0], libre[1], libre[2], libre[3], [84, 112, 196], 2, 8);
+    dessinerTexte("Mode libre", libre[0] + libre[2] / 2, libre[1] + libre[3] / 2, POLICES.normale, BLANC, true, true);
+  }
 
-  const favoris = rectangleBoutonFavoris();
-  rectPlein(contexteEcran, favoris[0], favoris[1], favoris[2], favoris[3], [40, 58, 110], 8);
-  rectContour(contexteEcran, favoris[0], favoris[1], favoris[2], favoris[3], COULEUR_COEUR, 2, 8);
-  const nbFavoris = Object.keys(progression.favoris || {}).length;
-  const texteFavoris = "Favoris (" + nbFavoris + ")";
-  const largeurFavoris = largeurTexte(texteFavoris, POLICES.normale);
-  dessinerTexte(texteFavoris, favoris[0] + favoris[2] / 2, favoris[1] + favoris[3] / 2, POLICES.normale, BLANC, true, true);
-  dessinerCoeur(favoris[0] + favoris[2] / 2 - largeurFavoris / 2 - 18, favoris[1] + favoris[3] / 2, 12, COULEUR_COEUR);
+  if (MONDE.aFavoris) {
+    const favoris = rectangleBoutonFavoris();
+    rectPlein(contexteEcran, favoris[0], favoris[1], favoris[2], favoris[3], [40, 58, 110], 8);
+    rectContour(contexteEcran, favoris[0], favoris[1], favoris[2], favoris[3], COULEUR_COEUR, 2, 8);
+    const nbFavoris = Object.keys(progression.favoris || {}).length;
+    const texteFavoris = "Favoris (" + nbFavoris + ")";
+    const largeurFavoris = largeurTexte(texteFavoris, POLICES.normale);
+    dessinerTexte(texteFavoris, favoris[0] + favoris[2] / 2, favoris[1] + favoris[3] / 2, POLICES.normale, BLANC, true, true);
+    dessinerCoeur(favoris[0] + favoris[2] / 2 - largeurFavoris / 2 - 18, favoris[1] + favoris[3] / 2, 12, COULEUR_COEUR);
+  }
 
-  const boutonCode = rectangleBoutonCode();
-  rectPlein(contexteEcran, boutonCode[0], boutonCode[1], boutonCode[2], boutonCode[3], [40, 58, 110], 8);
-  rectContour(contexteEcran, boutonCode[0], boutonCode[1], boutonCode[2], boutonCode[3], [84, 112, 196], 2, 8);
-  dessinerTexte("Entrer un numéro", boutonCode[0] + boutonCode[2] / 2, boutonCode[1] + boutonCode[3] / 2,
-                POLICES.normale, BLANC, true, true);
+  if (MONDE.aCodes) {
+    const boutonCode = rectangleBoutonCode();
+    rectPlein(contexteEcran, boutonCode[0], boutonCode[1], boutonCode[2], boutonCode[3], [40, 58, 110], 8);
+    rectContour(contexteEcran, boutonCode[0], boutonCode[1], boutonCode[2], boutonCode[3], [84, 112, 196], 2, 8);
+    dessinerTexte("Entrer un numéro", boutonCode[0] + boutonCode[2] / 2, boutonCode[1] + boutonCode[3] / 2,
+                  POLICES.normale, BLANC, true, true);
+  }
+
+  if (boutonsMenu().indexOf("defi") >= 0) {
+    const boutonDefi = rectangleBoutonMenu("defi");
+    rectPlein(contexteEcran, boutonDefi[0], boutonDefi[1], boutonDefi[2], boutonDefi[3], [40, 58, 110], 8);
+    rectContour(contexteEcran, boutonDefi[0], boutonDefi[1], boutonDefi[2], boutonDefi[3], COULEUR_ADVERSAIRE, 2, 8);
+    dessinerTexte("Défi à deux", boutonDefi[0] + boutonDefi[2] / 2, boutonDefi[1] + boutonDefi[3] / 2,
+                  POLICES.normale, BLANC, true, true);
+  }
 
   const bouton = rectangleBoutonEffacer();
   rectPlein(contexteEcran, bouton[0], bouton[1], bouton[2], bouton[3], [42, 42, 54], 8);

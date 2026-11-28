@@ -93,6 +93,7 @@ const OR = [250, 205, 50];
 const GRIS_ETOILE = [95, 95, 110];
 
 const COULEUR_COEUR = [235, 80, 130];
+const COULEUR_ADVERSAIRE = [70, 130, 245];
 const NOMS_DIFFICULTE = ["Très facile", "Facile", "Moyenne", "Difficile", "Épuisante"];
 const COULEURS_DIFFICULTE = [[90, 200, 120], [150, 200, 90], [240, 190, 60],
                              [240, 150, 50], [230, 70, 70]];

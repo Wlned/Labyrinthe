@@ -5,7 +5,7 @@
 function delaiNiveauClassique(rang) {
   return Math.max(DELAI_MONSTRE_MIN, DELAI_MONSTRE_INIT - 40 * (rang - 1));
 }
-function parametresNiveau(niveau) {
+function parametresNiveauClassique(niveau) {
   if (niveau <= NB_NIVEAUX_FACILES) {
     return [LARGEUR_INIT, HAUTEUR_INIT, DELAIS_NIVEAUX_FACILES[niveau - 1]];
   }
@@ -18,6 +18,10 @@ function parametresNiveau(niveau) {
   const rang = niveau - NB_NIVEAUX_FACILES - NB_NIVEAUX_CLASSIQUES;
   const [largeur, hauteur] = TAILLES_NIVEAUX_EXTREMES[rang - 1];
   return [largeur, hauteur, delaiNiveauClassique(NB_NIVEAUX_CLASSIQUES)];
+}
+function parametresNiveau(niveau) {
+  if (MONDE.parametres) return MONDE.parametres(niveau);
+  return parametresNiveauClassique(niveau);
 }
 
 function impairLePlusProche(valeur) {
@@ -66,9 +70,11 @@ function creerNiveau(niveau, graine = null, dejaJoue = false, reglages = null,
     grand = largeur * hauteur > LARGEUR_MAX * HAUTEUR_MAX;
   } else {
     [largeur, hauteur, delai] = parametresNiveau(niveau);
-    rayon = RAYON_VISION;
-    memoire = MEMOIRE_DU_LABYRINTHE ? null : 0;
-    grand = niveau > NB_NIVEAUX_FACILES + NB_NIVEAUX_CLASSIQUES;
+    rayon = rayonDuMonde(niveau);
+    memoire = MONDE.memoire !== undefined ? MONDE.memoire : (MEMOIRE_DU_LABYRINTHE ? null : 0);
+    grand = typeof MONDE.grand === "function" ? MONDE.grand(niveau)
+          : (MONDE.grand !== null && MONDE.grand !== undefined ? !!MONDE.grand
+          : niveau > NB_NIVEAUX_FACILES + NB_NIVEAUX_CLASSIQUES);
   }
   const casesParTrou = grand ? CASES_PAR_TROU_EXTREMES : CASES_PAR_TROU;
   const depart = [1, 1];
@@ -77,11 +83,13 @@ function creerNiveau(niveau, graine = null, dejaJoue = false, reglages = null,
   let grille, distances, posMonstre = null;
   if (delai === null) {
     grille = genererLabyrinthe(largeur, hauteur, casesParTrou, rng);
+    adapterGrilleAuMonde(grille, rng, niveau);
     distances = calculerDistances(grille, depart);
   } else {
     let trouve = false;
     for (let tentative = 0; tentative < 200 && !trouve; tentative++) {
       grille = genererLabyrinthe(largeur, hauteur, casesParTrou, rng);
+      adapterGrilleAuMonde(grille, rng, niveau);
       distances = calculerDistances(grille, depart);
       const distanceMin = Math.max(DISTANCE_MIN_DEPART, Math.floor(maxDistances(distances) / 2));
       const sortieCle = cleCase(sortie[0], sortie[1]);
@@ -108,6 +116,43 @@ function creerNiveau(niveau, graine = null, dejaJoue = false, reglages = null,
     }
   }
 
+  const secrets = (!libre && MONDE.secrets)
+    ? placerSecrets(grille, rng, MONDE.secrets(niveau), depart, sortie) : [];
+  const pieces = (!libre && MONDE.pieces)
+    ? placerPieces(grille, rng, MONDE.pieces(niveau), depart, sortie, posMonstre) : [];
+
+  const monstres = [];
+  if (posMonstre !== null) {
+    monstres.push({ x: xDeCle(posMonstre), y: yDeCle(posMonstre), delai: delai });
+  }
+  if (!libre && MONDE.monstres) {
+    const config = MONDE.monstres;
+    // config.nombre = nombre TOTAL de monstres du niveau (principal inclus)
+    const totalVoulu = typeof config.nombre === "function" ? config.nombre(niveau) : config.nombre;
+    const distanceMin = Math.max(6, Math.floor(DISTANCE_MIN_DEPART / 2));
+    const candidats = [];
+    for (const [caseCle, d] of distances) {
+      if (d >= distanceMin) candidats.push(caseCle);
+    }
+    melanger(rng, candidats);
+    for (const caseCle of candidats) {
+      if (monstres.length >= totalVoulu) break;
+      const x = xDeCle(caseCle), y = yDeCle(caseCle);
+      if (caseCle === posMonstre) continue;
+      if (x === depart[0] && y === depart[1]) continue;
+      if (x === sortie[0] && y === sortie[1]) continue;
+      let tropProche = false;
+      for (const m of monstres) {
+        if (Math.hypot(m.x - x, m.y - y) < 10) { tropProche = true; break; }
+      }
+      if (tropProche) continue;
+      const rang = Math.max(0, monstres.length - (posMonstre !== null ? 1 : 0));
+      const delaiExtra = Array.isArray(config.delais)
+        ? config.delais[Math.min(rang, config.delais.length - 1)] : delai;
+      monstres.push({ x: x, y: y, delai: delaiExtra });
+    }
+  }
+
   const maintenant = Math.round(performance.now());
   const etat = {
     niveau: niveau,
@@ -130,8 +175,19 @@ function creerNiveau(niveau, graine = null, dejaJoue = false, reglages = null,
     largeur: largeur,
     hauteur: hauteur,
     joueur: { x: depart[0], y: depart[1] },
-    monstre: posMonstre === null ? null : { x: xDeCle(posMonstre), y: yDeCle(posMonstre) },
+    animJoueur: { x: depart[0], y: depart[1] },
+    monstres: monstres.map((m) => ({
+      x: m.x, y: m.y, delai: m.delai, champ: null,
+      rx: m.x, ry: m.y,
+      prochainPas: maintenant + PAUSE_DEPART,
+      trace: [[m.x, m.y]], temps: [0],
+    })),
+    monstre: null,
     sortie: sortie,
+    pieces: pieces.map(([x, y]) => ({ x: x, y: y, prise: false })),
+    piecesRestantes: pieces.length,
+    secrets: new Set(secrets.map(([x, y]) => cleCase(x, y))),
+    secretsOuverts: new Set(),
     cheminMin: distances.get(cleCase(sortie[0], sortie[1])),
     explorees: new Map(),
     camera: { x: 0.0, y: 0.0 },
@@ -146,11 +202,12 @@ function creerNiveau(niveau, graine = null, dejaJoue = false, reglages = null,
     messageJusqua: 0,
     secousseJusqua: 0,
     victoireEnregistree: false,
+    confettis: null,
     resultat: null,
     traceJoueur: [[depart[0], depart[1]]],
-    traceMonstre: posMonstre === null ? [] : [[xDeCle(posMonstre), yDeCle(posMonstre)]],
+    traceMonstre: null,
     tempsJoueur: [0],
-    tempsMonstre: posMonstre === null ? [] : [0],
+    tempsMonstre: null,
     rejeu: null,
     dejaJoue: dejaJoue,
     parCode: parCode,
@@ -160,6 +217,11 @@ function creerNiveau(niveau, graine = null, dejaJoue = false, reglages = null,
     bilanVue: "parcours",
     surfacesBilan: {},
   };
+  etat.monstre = etat.monstres.length ? etat.monstres[0] : null;
+  etat.champMonstre = etat.monstre ? etat.monstre.champ : null;
+  etat.traceMonstre = etat.monstre ? etat.monstre.trace : [];
+  etat.tempsMonstre = etat.monstre ? etat.monstre.temps : [];
+  etat.bulle = null;
   mettreAJourCamera(etat, true);
   return etat;
 }
@@ -181,12 +243,13 @@ function formaterTemps(secondes) {
   return minutes + ":" + reste.toFixed(1).padStart(4, "0");
 }
 function calculerEtoiles(temps, cheminMin) {
-  if (temps <= cheminMin * SECONDES_PAR_CASE_3_ETOILES) return 3;
-  if (temps <= cheminMin * SECONDES_PAR_CASE_2_ETOILES) return 2;
+  const [secondes3, secondes2] = MONDE.seuilsEtoiles || [SECONDES_PAR_CASE_3_ETOILES, SECONDES_PAR_CASE_2_ETOILES];
+  if (temps <= cheminMin * secondes3) return 3;
+  if (temps <= cheminMin * secondes2) return 2;
   return 1;
 }
 function niveauDebloqueMax(termines) {
-  if (termines.size > 0) return Math.min(NB_NIVEAUX, Math.max(...termines) + 1);
+  if (termines.size > 0) return Math.min(nbNiveaux(), Math.max(...termines) + 1);
   return 1;
 }
 

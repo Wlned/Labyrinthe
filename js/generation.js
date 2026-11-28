@@ -64,6 +64,93 @@ function genererLabyrinthe(largeur, hauteur, casesParTrou, rng) {
 }
 
 // ----------------------------------------------------------------------
+// 1 bis) MÉCANIQUES DES MONDES : TRESSAGE, PIÈCES, FAUX MURS
+// ----------------------------------------------------------------------
+// Bouche une partie des culs-de-sac en ouvrant un mur : le labyrinthe
+// devient moins tortueux (plusieurs chemins possibles vers la sortie).
+function tresserGrille(grille, rng, force) {
+  const hauteur = grille.length, largeur = grille[0].length;
+  for (let y = 1; y < hauteur - 1; y++) {
+    for (let x = 1; x < largeur - 1; x++) {
+      if (grille[y][x] !== COULOIR) continue;
+      let voisinsLibres = 0;
+      for (const [dx, dy] of DIRECTIONS) {
+        if (grille[y + dy][x + dx] === COULOIR) voisinsLibres++;
+      }
+      if (voisinsLibres > 1) continue;              // pas un cul-de-sac
+      if (rng.random() >= force) continue;
+      const ouvertures = [];
+      for (const [dx, dy] of DIRECTIONS) {
+        const mx = x + dx, my = y + dy;
+        if (mx <= 0 || mx >= largeur - 1 || my <= 0 || my >= hauteur - 1) continue;
+        if (grille[my][mx] !== MUR) continue;
+        if (grille[my + dy][mx + dx] === COULOIR) ouvertures.push([mx, my]);
+      }
+      if (ouvertures.length) {
+        const [mx, my] = choisir(rng, ouvertures);
+        grille[my][mx] = COULOIR;
+      }
+    }
+  }
+}
+
+// Pièces sur des cases couloir, jamais au départ ni à la sortie,
+// et pas deux pièces sur la même case.
+function placerPieces(grille, rng, nb, depart, sortie, posMonstre) {
+  const hauteur = grille.length, largeur = grille[0].length;
+  const libres = [];
+  for (let y = 1; y < hauteur - 1; y++) {
+    for (let x = 1; x < largeur - 1; x++) {
+      if (grille[y][x] !== COULOIR) continue;
+      if (x === depart[0] && y === depart[1]) continue;
+      if (x === sortie[0] && y === sortie[1]) continue;
+      if (posMonstre !== null && x === xDeCle(posMonstre) && y === yDeCle(posMonstre)) continue;
+      libres.push([x, y]);
+    }
+  }
+  melanger(rng, libres);
+  return libres.slice(0, Math.min(nb, libres.length));
+}
+
+// Faux murs : un mur entre deux cases couloir opposées. Il reste affiché
+// comme un mur jusqu'à ce que le joueur passe au travers (logique.js).
+function placerSecrets(grille, rng, nb, depart, sortie) {
+  const hauteur = grille.length, largeur = grille[0].length;
+  const candidats = [];
+  for (let y = 2; y < hauteur - 2; y++) {
+    for (let x = 2; x < largeur - 2; x++) {
+      if (grille[y][x] !== MUR) continue;
+      if (x === depart[0] && y === depart[1]) continue;
+      if (x === sortie[0] && y === sortie[1]) continue;
+      const horizontal = grille[y][x - 1] === COULOIR && grille[y][x + 1] === COULOIR;
+      const vertical = grille[y - 1][x] === COULOIR && grille[y + 1][x] === COULOIR;
+      if (horizontal || vertical) candidats.push([x, y]);
+    }
+  }
+  melanger(rng, candidats);
+  const choisis = [];
+  const vus = new Set();
+  for (const [x, y] of candidats) {
+    if (choisis.length >= nb) break;
+    const cle = cleCase(x, y);
+    if (vus.has(cle)) continue;
+    vus.add(cle);
+    choisis.push([x, y]);
+  }
+  return choisis;
+}
+
+// Tressage pour le monde courant (le classique ne fait rien).
+// Les faux murs (secrets) ne sont PAS ouverts ici : ils restent des murs
+// pour le monstre et pour les distances, et ne s'ouvrent que lorsque le
+// joueur passe au travers (voir deplacerJoueur dans logique.js).
+function adapterGrilleAuMonde(grille, rng, niveau) {
+  if (MONDE.tresse) {
+    tresserGrille(grille, rng, typeof MONDE.tresse === "number" ? MONDE.tresse : 0.45);
+  }
+}
+
+// ----------------------------------------------------------------------
 // 2) OUTILS : DISTANCES, CHEMINS, VISION
 // ----------------------------------------------------------------------
 function calculerDistances(grille, depart, arret = null) {

@@ -5,12 +5,38 @@
 function deplacerJoueur(etat, dx, dy) {
   const joueur = etat.joueur;
   const nx = joueur.x + dx, ny = joueur.y + dy;
+  const cle = cleCase(nx, ny);
   if (etat.grille[ny][nx] === COULOIR) {
     joueur.x = nx; joueur.y = ny;
     etat.traceJoueur.push([nx, ny]);
     etat.tempsJoueur.push(Math.round(performance.now()) - etat.debut);
+    ramasserPieces(etat);
+  } else if (etat.secrets && etat.secrets.has(cle)) {
+    // Passage secret : le faux mur s'ouvre quand on passe au travers
+    etat.secrets.delete(cle);
+    etat.secretsOuverts.add(cle);
+    etat.grille[ny][nx] = COULOIR;
+    etat.casesLibres[cle] = 1;
+    joueur.x = nx; joueur.y = ny;
+    etat.traceJoueur.push([nx, ny]);
+    etat.tempsJoueur.push(Math.round(performance.now()) - etat.debut);
+    if (typeof jouerSonSecret === "function") jouerSonSecret();
   }
   verifierFin(etat);
+}
+
+function ramasserPieces(etat) {
+  if (!etat.pieces || !etat.pieces.length || etat.piecesRestantes === 0) return;
+  for (const piece of etat.pieces) {
+    if (piece.prise || piece.x !== etat.joueur.x || piece.y !== etat.joueur.y) continue;
+    piece.prise = true;
+    etat.piecesRestantes--;
+    if (typeof jouerSonPiece === "function") jouerSonPiece();
+    if (etat.piecesRestantes === 0) {
+      etat.bulle = "Toutes les pièces ! La sortie est ouverte.";
+      etat.messageJusqua = Math.round(performance.now()) + 3000;
+    }
+  }
 }
 
 function memoriserCases(etat, visibles) {
@@ -84,55 +110,79 @@ function pasMonstreRapide(libre, largeur, monstre, joueur, champ = null, reutili
 }
 
 function mettreAJourMonstre(etat, maintenant) {
-  if (etat.monstre === null || etat.statut !== "en_cours") return;
-  if (maintenant >= etat.prochainPasMonstre) {
+  if (!etat.monstres.length || etat.statut !== "en_cours") return;
+  let bouge = false;
+  for (const monstre of etat.monstres) {
+    if (maintenant < monstre.prochainPas) continue;
     const joueur = [etat.joueur.x, etat.joueur.y];
-    const monstre = etat.monstre;
     const ancienneCase = [monstre.x, monstre.y];
     const [nouvelleCase, champ] = pasMonstreRapide(
       etat.casesLibres, etat.largeur, ancienneCase, joueur,
-      etat.champMonstre, etat.reutiliserChamp);
+      monstre.champ, etat.reutiliserChamp);
+    monstre.champ = champ;
     monstre.x = nouvelleCase[0]; monstre.y = nouvelleCase[1];
-    etat.champMonstre = champ;
     if (monstre.x !== ancienneCase[0] || monstre.y !== ancienneCase[1]) {
-      etat.traceMonstre.push([monstre.x, monstre.y]);
-      etat.tempsMonstre.push(maintenant - etat.debut);
+      monstre.trace.push([monstre.x, monstre.y]);
+      monstre.temps.push(maintenant - etat.debut);
+      bouge = true;
     }
-    etat.prochainPasMonstre = maintenant + etat.delaiMonstre;
-    verifierFin(etat);
+    monstre.prochainPas = maintenant + monstre.delai;
   }
+  etat.champMonstre = etat.monstres[0].champ;
+  if (bouge) verifierFin(etat);
 }
 
 function mettreAJourAlerte(etat, visibles, maintenant) {
   etat.intensiteAlerte = 0.0;
-  if (etat.statut !== "en_cours" || etat.monstre === null) return;
-  const positionMonstre = cleCase(etat.monstre.x, etat.monstre.y);
-  if (visibles.has(positionMonstre)) return;
-
+  if (!etat.monstres.length || etat.statut !== "en_cours") return;
   const positionJoueur = [etat.joueur.x, etat.joueur.y];
-  const distance = distanceChemin(etat.grille, positionJoueur,
-                                  [etat.monstre.x, etat.monstre.y], DISTANCE_ALERTE);
-  if (distance === null) return;
+  let distanceMin = null;
+  for (const monstre of etat.monstres) {
+    if (visibles.has(cleCase(monstre.x, monstre.y))) return;   // visible : pas d'alerte sourde
+    const distance = distanceChemin(etat.grille, positionJoueur,
+                                    [monstre.x, monstre.y], DISTANCE_ALERTE);
+    if (distance !== null && (distanceMin === null || distance < distanceMin)) {
+      distanceMin = distance;
+    }
+  }
+  if (distanceMin === null) return;
 
-  etat.intensiteAlerte = (DISTANCE_ALERTE + 1 - distance) / DISTANCE_ALERTE;
+  etat.intensiteAlerte = (DISTANCE_ALERTE + 1 - distanceMin) / DISTANCE_ALERTE;
 
   if (!etat.alerteAnnoncee) {
     etat.alerteAnnoncee = true;
     etat.messageJusqua = maintenant + 3000;
+    etat.bulle = "Une chose approche... tu la sens : elle arrive !";
   }
 }
 
 function verifierFin(etat) {
   const joueur = etat.joueur;
-  const monstre = etat.monstre;
-  if (monstre !== null && joueur.x === monstre.x && joueur.y === monstre.y) {
-    etat.statut = "perdu";
-  } else if (joueur.x === etat.sortie[0] && joueur.y === etat.sortie[1]) {
-    etat.statut = "gagne";
+  for (const monstre of etat.monstres) {
+    if (joueur.x === monstre.x && joueur.y === monstre.y) {
+      etat.statut = "perdu";
+      break;
+    }
+  }
+  if (etat.statut === "en_cours"
+      && joueur.x === etat.sortie[0] && joueur.y === etat.sortie[1]) {
+    if (etat.piecesRestantes > 0) {
+      // Sortie verrouillée : il manque des pièces
+      etat.messageJusqua = Math.round(performance.now()) + 2500;
+      etat.bulle = "Il manque " + etat.piecesRestantes
+        + (etat.piecesRestantes > 1 ? " pièces" : " pièce") + " pour ouvrir la sortie !";
+    } else {
+      etat.statut = "gagne";
+    }
   }
   if (etat.statut !== "en_cours" && etat.fin === null) {
     etat.fin = Math.round(performance.now());
-    if (etat.statut === "perdu") etat.secousseJusqua = etat.fin + DUREE_SECOUSSE_FIN;
+    if (etat.statut === "perdu") {
+      etat.secousseJusqua = etat.fin + DUREE_SECOUSSE_FIN;
+      if (typeof jouerSonMort === "function") jouerSonMort();
+    } else if (typeof jouerSonVictoire === "function") {
+      jouerSonVictoire();
+    }
   }
 }
 

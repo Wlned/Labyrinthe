@@ -29,7 +29,7 @@ let actionDemandee = null;
 
 function selectionAuRetour(etatPartie) {
   if (etatPartie.libre) return null;
-  if (etatPartie.statut === "gagne") return Math.min(NB_NIVEAUX, etatPartie.niveau + 1);
+  if (etatPartie.statut === "gagne") return Math.min(nbNiveaux(), etatPartie.niveau + 1);
   return etatPartie.niveau;
 }
 
@@ -70,6 +70,10 @@ function quitterReglage(resultat) {
 }
 
 function traiterTouche(touche, ctrl, maintenant) {
+  if (touche === "x" && mode !== "saisie" && notation === null) {
+    basculerSons(progression);
+    return;
+  }
   if (notation !== null) {
     // La fenêtre du ressenti est ouverte : elle prend toutes les touches
     const nb = notation.options.length;
@@ -88,6 +92,7 @@ function traiterTouche(touche, ctrl, maintenant) {
     }
     return;
   }
+  if (typeof traiterToucheDefi === "function" && traiterToucheDefi(touche, maintenant)) return;
 
   if (mode === "menu") {
     if (confirmation !== null) {
@@ -104,13 +109,17 @@ function traiterTouche(touche, ctrl, maintenant) {
       }
       if (effacer) faireEffacer(maintenant);
     }
+    else if (touche === "m") location.href = "index.html";   // retour au hub des mondes
+    else if (touche === "d" && typeof defiDisponible === "function" && defiDisponible()) {
+      actionDemandee = ["defi"];
+    }
     else if (touche === "delete") confirmation = "non";
-    else if (touche === "l") actionDemandee = ["reglage"];
-    else if (touche === "c") actionDemandee = ["saisie"];
-    else if (touche === "f") actionDemandee = ["favoris"];
-    else if (touche === "arrowright") selection = Math.min(NB_NIVEAUX, selection + 1);
+    else if (touche === "l" && MONDE.aLibre) actionDemandee = ["reglage"];
+    else if (touche === "c" && MONDE.aCodes) actionDemandee = ["saisie"];
+    else if (touche === "f" && MONDE.aFavoris) actionDemandee = ["favoris"];
+    else if (touche === "arrowright") selection = Math.min(nbNiveaux(), selection + 1);
     else if (touche === "arrowleft") selection = Math.max(1, selection - 1);
-    else if (touche === "arrowdown" && selection + COLONNES_MENU <= NB_NIVEAUX) selection += COLONNES_MENU;
+    else if (touche === "arrowdown" && selection + COLONNES_MENU <= nbNiveaux()) selection += COLONNES_MENU;
     else if (touche === "arrowup" && selection - COLONNES_MENU >= 1) selection -= COLONNES_MENU;
     else if (touche === "enter" || touche === " ") actionDemandee = ["niveau", selection, null];
   }
@@ -212,21 +221,26 @@ function traiterTouche(touche, ctrl, maintenant) {
   }
 
   else if (mode === "jeu") {
+    const enDefi = typeof defi !== "undefined" && defi !== null;
+    const courseDefi = typeof courseDefiActive === "function" ? courseDefiActive() : true;
     const dansRejeu = etat.statut !== "en_cours" && etat.bilanAffiche && etat.bilanVue === "rejeu";
-    if (touche === "j" && etat.statut !== "en_cours") {
+    if (touche === "j" && MONDE.aFavoris && etat.statut !== "en_cours") {
       // J : mettre (ou changer) le cœur de favori, avec la difficulté ressentie
       notation = ouvrirNotation(etat.code, progression.favoris[etat.code] || null, etat);
     }
-    else if (touche === "m") actionDemandee = ["menu", selectionAuRetour(etat)];
+    else if (touche === "m") {
+      if (enDefi && typeof annulerDefi === "function") annulerDefi();   // pendant un défi, M quitte aussi la connexion
+      else actionDemandee = ["menu", selectionAuRetour(etat)];
+    }
     else if (etat.statut === "en_cours") {
       const deplacement = TOUCHES_DEPLACEMENT[touche];
-      if (deplacement) {
+      if (deplacement && courseDefi) {
         deplacerJoueur(etat, deplacement[0], deplacement[1]);
         repetition[touche] = maintenant + 150;
       }
     }
-    else if (touche === "r") actionDemandee = ["niveau", etat.niveau, null];
-    else if (touche === "l") actionDemandee = ["niveau", etat.niveau, etat.graine];
+    else if (touche === "r" && !enDefi) actionDemandee = ["niveau", etat.niveau, null];
+    else if (touche === "l" && !enDefi) actionDemandee = ["niveau", etat.niveau, etat.graine];
     else if (touche === "v") {
       etat.bilanAffiche = !etat.bilanAffiche;
       etat.bilanVue = "parcours";
@@ -244,7 +258,7 @@ function traiterTouche(touche, ctrl, maintenant) {
     else if (dansRejeu && touche === "backspace") demarrerRejeu(etat, maintenant);
     else if (dansRejeu && touche === "arrowright") changerVitesseRejeu(etat, 1.25);
     else if (dansRejeu && touche === "arrowleft") changerVitesseRejeu(etat, 0.8);
-    else if (etat.statut === "gagne" && touche === " " && etat.niveau < NB_NIVEAUX) {
+    else if (etat.statut === "gagne" && touche === " " && !enDefi && etat.niveau < nbNiveaux()) {
       actionDemandee = ["niveau", etat.niveau + 1, null];
     }
   }
@@ -293,6 +307,7 @@ function traiterSouris(type, x, y, maintenant) {
     }
     return;
   }
+  if (typeof traiterSourisDefi === "function" && traiterSourisDefi(type, x, y)) return;
 
   if (mode === "menu") {
     if (type !== "clic") return;
@@ -304,10 +319,12 @@ function traiterSouris(type, x, y, maintenant) {
       if (effacer) faireEffacer(maintenant);
     } else {
       if (dansRect(x, y, rectangleBoutonEffacer())) confirmation = "non";
-      if (dansRect(x, y, rectangleBoutonLibre())) actionDemandee = ["reglage"];
-      if (dansRect(x, y, rectangleBoutonFavoris())) actionDemandee = ["favoris"];
-      if (dansRect(x, y, rectangleBoutonCode())) actionDemandee = ["saisie"];
-      for (let numero = 1; numero <= NB_NIVEAUX; numero++) {
+      if (MONDE.aLibre && dansRect(x, y, rectangleBoutonLibre())) actionDemandee = ["reglage"];
+      if (MONDE.aFavoris && dansRect(x, y, rectangleBoutonFavoris())) actionDemandee = ["favoris"];
+      if (MONDE.aCodes && dansRect(x, y, rectangleBoutonCode())) actionDemandee = ["saisie"];
+      if (typeof defiDisponible === "function" && defiDisponible()
+          && dansRect(x, y, rectangleBoutonMenu("defi"))) actionDemandee = ["defi"];
+      for (let numero = 1; numero <= nbNiveaux(); numero++) {
         if (dansRect(x, y, rectangleNiveau(numero))) {
           selection = numero;
           actionDemandee = ["niveau", numero, null];
@@ -376,13 +393,15 @@ function traiterSouris(type, x, y, maintenant) {
   else if (mode === "jeu") {
     if (type === "clic" && !etat.bilanAffiche) {
       // Un clic sur le numéro du labyrinthe (bandeau ou écran de fin) ouvre l'écran de copie
-      const rectCode = etat.statut === "en_cours"
+      const rectCode = !MONDE.aCodes ? [-1, -1, 0, 0]
+        : (etat.statut === "en_cours"
         ? rectangleCodeBandeau(etat)
         : rectangleLigneCentree(POLICES.normale, "Labyrinthe n° " + etat.code,
-                                etat.statut === "gagne" ? 114 : 25);
+                                etat.statut === "gagne" ? 114 : 25));
       if (dansRect(x, y, rectCode)) {
-        if (etat.statut === "en_cours") etat.pauseChrono = maintenant;
-        actionDemandee = ["copie", etat.code, "jeu"];
+        const enDefi = typeof defi !== "undefined" && defi !== null;
+        if (etat.statut === "en_cours" && !enDefi) etat.pauseChrono = maintenant;
+        if (etat.statut !== "en_cours" || !enDefi) actionDemandee = ["copie", etat.code, "jeu"];
       }
     }
     if (etat.statut !== "en_cours" && etat.bilanAffiche && etat.bilanVue === "rejeu") {
@@ -407,6 +426,7 @@ function dessinerJeu(etatPartie, visibles, maintenant) {
   }
 
   dessinerMonde(contexteMonde, etatPartie, visibles, maintenant);
+  if (typeof dessinerFantomeDefi === "function") dessinerFantomeDefi(etatPartie, visibles);
   if (etatPartie.intensiteAlerte > 0) dessinerAlerte(contexteMonde, etatPartie, maintenant);
 
   // On pose la vue du jeu sur l'écran, éventuellement décalée (tremblement)
@@ -419,12 +439,21 @@ function dessinerJeu(etatPartie, visibles, maintenant) {
     decalageY = Math.round(Math.random() * 2 * amplitude) - amplitude;
   }
   contexteEcran.drawImage(monde, decalageX, decalageY);
+  dessinerVignette(contexteEcran);
+
+  if (etatPartie.statut === "gagne" && !etatPartie.bilanAffiche) {
+    if (etatPartie.confettis === null) etatPartie.confettis = creerConfettis();
+    dessinerConfettis(etatPartie.confettis, maintenant);
+  }
 
   dessinerBandeau(etatPartie, maintenant);
 
-  // Grand message affiché la première fois que le monstre approche
-  if (etatPartie.statut === "en_cours" && maintenant < etatPartie.messageJusqua) {
-    afficherBulle("Une chose approche... tu la sens : elle arrive !");
+  // Compte à rebours du défi, avant que la course ne démarre
+  if (typeof dessinerCompteDefi === "function") dessinerCompteDefi(etatPartie, maintenant);
+
+  // Grand message temporaire (monstre approche, pièces manquantes...)
+  if (etatPartie.statut === "en_cours" && maintenant < etatPartie.messageJusqua && etatPartie.bulle) {
+    afficherBulle(etatPartie.bulle);
   }
 
   // Messages de fin
@@ -436,7 +465,7 @@ function dessinerJeu(etatPartie, visibles, maintenant) {
        "V : voir le parcours   |   F : rejeu animé",
        etatPartie.favoriExistant
          ? "Déjà dans tes favoris : J pour changer   |   clic sur le numéro : copier"
-         : "J : mettre un cœur (ajouter à tes favoris)"]);
+         : (MONDE.aFavoris ? "J : mettre un cœur (ajouter à tes favoris)" : "")]);
     // Le numéro du labyrinthe est souligné : on peut cliquer dessus pour le copier
     const rectCode = rectangleLigneCentree(POLICES.normale, "Labyrinthe n° " + etatPartie.code, 25);
     segment(contexteEcran, rectCode[0], rectCode[1] + rectCode[3],
@@ -451,7 +480,8 @@ function boucle(horodatage) {
 
   // Répétition des touches de déplacement, « à la pygame » (150 ms puis 90 ms)
   if (mode === "jeu" && etat !== null && etat.statut === "en_cours"
-      && fondu === null && notation === null) {
+      && fondu === null && notation === null
+      && (typeof courseDefiActive !== "function" || courseDefiActive())) {
     for (const cle of Array.from(touchesAppuyees)) {
       const deplacement = TOUCHES_DEPLACEMENT[cle];
       if (deplacement === undefined) continue;
@@ -469,7 +499,7 @@ function boucle(horodatage) {
     // Les niveaux verrouillés sont refusés... sauf quand on joue un numéro précis
     if (actionDemandee[0] === "niveau" && actionDemandee.length === 3
         && actionDemandee[1] !== NIVEAU_LIBRE
-        && actionDemandee[1] > niveauDebloqueMax(progression.termines)) {
+        && actionDemandee[1] > niveauDebloqueMax(terminesDuMonde())) {
       refusJusqua = maintenant + 1200;   // niveau verrouillé : on refuse
     } else {
       fondu = { phase: "sortie", debut: maintenant, action: actionDemandee };
@@ -500,6 +530,8 @@ function boucle(horodatage) {
       } else if (action[0] === "copie") {
         copie = { code: action[1], retour: action[2], selectionne: false, message: null };
         mode = "copie";
+      } else if (action[0] === "defi" && typeof ouvrirEcranDefi === "function") {
+        ouvrirEcranDefi();
       } else {
         if (action[1] !== null && action[1] !== undefined) selection = action[1];
         mode = "menu";
@@ -511,20 +543,36 @@ function boucle(horodatage) {
     }
   }
 
+  // Entretien du défi à deux (pings, fin du compte à rebours), chaque image
+  if (typeof avancerDefi === "function") avancerDefi(maintenant);
+
   // Mise à jour et affichage
   if (mode === "jeu") {
-    etat.favoriExistant = Object.prototype.hasOwnProperty.call(progression.favoris, etat.code);
-    if (fondu === null) mettreAJourMonstre(etat, maintenant);
+    const courseDefi = typeof courseDefiActive === "function" ? courseDefiActive() : true;
+    etat.favoriExistant = MONDE.aFavoris
+      && Object.prototype.hasOwnProperty.call(progression.favoris, etat.code);
+    if (fondu === null && courseDefi) mettreAJourMonstre(etat, maintenant);
     const joueur = etat.joueur;
     const visibles = casesVisibles(etat.grille, joueur.x, joueur.y, etat.rayon);
     memoriserCases(etat, visibles);
-    if (fondu === null) mettreAJourAlerte(etat, visibles, maintenant);
+    if (fondu === null && courseDefi) mettreAJourAlerte(etat, visibles, maintenant);
+    if (fondu === null) mettreAJourBattement(etat.intensiteAlerte, maintenant);
+    // positions lissées pour un mouvement fluide
+    etat.animJoueur.x += (etat.joueur.x - etat.animJoueur.x) * 0.55;
+    etat.animJoueur.y += (etat.joueur.y - etat.animJoueur.y) * 0.55;
+    for (const m of etat.monstres) {
+      m.rx += (m.x - m.rx) * 0.3;
+      m.ry += (m.y - m.ry) * 0.3;
+    }
     enregistrerVictoire(etat, progression);
     if (etat.statut !== "en_cours" && etat.bilanAffiche && etat.bilanVue === "rejeu") {
       avancerRejeu(etat, maintenant);
     }
     mettreAJourCamera(etat);
     dessinerJeu(etat, visibles, maintenant);
+    if (typeof animerDefi === "function") animerDefi(etat, maintenant, courseDefi);
+  } else if (typeof dessinerEcranDefi === "function" && dessinerEcranDefi(maintenant)) {
+    // écrans du défi à deux (accueil, salon, attente...)
   } else if (mode === "reglage") {
     dessinerReglage(reglagesLibres, etatReglage.focus);
   } else if (mode === "saisie") {
@@ -555,7 +603,7 @@ function demarrer() {
 
   progression = chargerProgression();   // niveaux réussis, records, étoiles et réglages du mode libre
   reglagesLibres = Object.assign({}, progression.libre);
-  selection = niveauDebloqueMax(progression.termines);
+  selection = niveauDebloqueMax(terminesDuMonde());
   fondu = { phase: "entree", debut: Math.round(performance.now()), action: null };
 
   const coordonneesSouris = (e) => {
@@ -585,6 +633,11 @@ function demarrer() {
     touchesAppuyees.clear();
     repetition = {};
   });
+  window.addEventListener("keydown", activerAudio, { once: true });
+  window.addEventListener("mousedown", activerAudio, { once: true });
+  if (typeof envoyerDefi === "function") {
+    window.addEventListener("beforeunload", () => { envoyerDefi({ type: "bye" }); });
+  }
   window.addEventListener("paste", (e) => {
     if (fondu !== null || notation !== null || mode !== "saisie") return;
     e.preventDefault();

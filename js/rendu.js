@@ -60,7 +60,7 @@ function dessinerMonde(mondeCtx, etat, visibles, maintenant) {
   contexteMonde.fillStyle = css(NOIR);
   contexteMonde.fillRect(0, 0, LARGEUR_VUE_PX, HAUTEUR_VUE_PX);
   const grille = etat.grille;
-  const joueur = etat.joueur;
+  const joueur = etat.animJoueur || etat.joueur;
   const monstre = etat.monstre;
   const camX = Math.round(etat.camera.x);
   const camY = Math.round(etat.camera.y);
@@ -95,7 +95,11 @@ function dessinerMonde(mondeCtx, etat, visibles, maintenant) {
             const lumiere = intensiteLumiere(x + (sx + 0.5) / SOUS_DIVISION,
                                              y + (sy + 0.5) / SOUS_DIVISION,
                                              centreX, centreY, scintillement, rayon);
-            const palier = Math.round(lumiere * NB_PALIERS);
+            let palier = Math.round(lumiere * NB_PALIERS);
+            if (grille[y][x] !== MUR) {
+              // texture du sol : légère variation par case
+              palier = Math.max(0, Math.min(NB_PALIERS, palier + (((x * 53 + y * 97) % 3) - 1)));
+            }
             contexteMonde.fillStyle = css(palette[palier]);
             contexteMonde.fillRect(px + sx * bloc, py + sy * bloc, bloc, bloc);
           }
@@ -107,24 +111,64 @@ function dessinerMonde(mondeCtx, etat, visibles, maintenant) {
     }
   }
 
+  // douce lueur chaude autour du joueur
+  const lueurX = joueur.x * TAILLE_CASE - camX + TAILLE_CASE / 2;
+  const lueurY = joueur.y * TAILLE_CASE - camY + TAILLE_CASE / 2;
+  contexteMonde.save();
+  contexteMonde.globalCompositeOperation = "lighter";
+  const degrade = contexteMonde.createRadialGradient(lueurX, lueurY, 4, lueurX, lueurY, TAILLE_CASE * 2.4);
+  degrade.addColorStop(0, "rgba(255, 220, 150, 0.20)");
+  degrade.addColorStop(1, "rgba(255, 220, 150, 0)");
+  contexteMonde.fillStyle = degrade;
+  contexteMonde.fillRect(lueurX - TAILLE_CASE * 2.4, lueurY - TAILLE_CASE * 2.4,
+                         TAILLE_CASE * 4.8, TAILLE_CASE * 4.8);
+  contexteMonde.restore();
+
   const sx = etat.sortie[0], sy = etat.sortie[1];
   if (connues.has(cleCase(sx, sy))) {
+    const pulsationSortie = 0.5 + 0.5 * Math.sin(maintenant / 300);
     let facteur;
     if (visibles.has(cleCase(sx, sy))) {
       facteur = 0.55 + 0.45 * intensiteLumiere(sx + 0.5, sy + 0.5, centreX, centreY, 1.0, rayon);
+      facteur = Math.min(1, facteur + 0.12 * pulsationSortie);
     } else {
       facteur = 0.5;
     }
-    contexteMonde.fillStyle = css(assombrir(COULEUR_SORTIE, facteur));
+    const sortieVerrouillee = etat.piecesRestantes > 0;
+    const couleurSortie = sortieVerrouillee ? [95, 90, 60] : COULEUR_SORTIE;
+    contexteMonde.fillStyle = css(assombrir(couleurSortie, facteur));
     contexteMonde.fillRect(sx * TAILLE_CASE - camX + 3, sy * TAILLE_CASE - camY + 3,
                            TAILLE_CASE - 6, TAILLE_CASE - 6);
+    if (sortieVerrouillee) {
+      contexteMonde.strokeStyle = css(assombrir(GRIS_CLAIR, facteur));
+      contexteMonde.lineWidth = 2;
+      contexteMonde.beginPath();
+      contexteMonde.arc(sx * TAILLE_CASE - camX + TAILLE_CASE / 2,
+                        sy * TAILLE_CASE - camY + TAILLE_CASE / 2, 5, Math.PI, 2 * Math.PI);
+      contexteMonde.stroke();
+    }
   }
 
-  if (monstre !== null && visibles.has(cleCase(monstre.x, monstre.y))) {
-    const lumiere = intensiteLumiere(monstre.x + 0.5, monstre.y + 0.5, centreX, centreY, 1.0, rayon);
+  for (const piece of etat.pieces || []) {
+    if (piece.prise || !visibles.has(cleCase(piece.x, piece.y))) continue;
+    const lumiere = intensiteLumiere(piece.x + 0.5, piece.y + 0.5, centreX, centreY, 1.0, rayon);
+    const couleur = assombrir(COULEUR_SORTIE, Math.max(0.35, lumiere));
     cerclePlein(contexteMonde,
-                monstre.x * TAILLE_CASE - camX + TAILLE_CASE / 2,
-                monstre.y * TAILLE_CASE - camY + TAILLE_CASE / 2,
+                piece.x * TAILLE_CASE - camX + TAILLE_CASE / 2,
+                piece.y * TAILLE_CASE - camY + TAILLE_CASE / 2,
+                5, couleur);
+    cerclePlein(contexteMonde,
+                piece.x * TAILLE_CASE - camX + TAILLE_CASE / 2 - 2,
+                piece.y * TAILLE_CASE - camY + TAILLE_CASE / 2 - 2,
+                2, assombrir(BLANC, Math.max(0.4, lumiere)));
+  }
+
+  for (const m of etat.monstres) {
+    if (!visibles.has(cleCase(m.x, m.y))) continue;
+    const lumiere = intensiteLumiere(m.x + 0.5, m.y + 0.5, centreX, centreY, 1.0, rayon);
+    cerclePlein(contexteMonde,
+                m.rx * TAILLE_CASE - camX + TAILLE_CASE / 2,
+                m.ry * TAILLE_CASE - camY + TAILLE_CASE / 2,
                 TAILLE_CASE / 2 - 2, assombrir(COULEUR_MONSTRE, Math.max(0.3, lumiere)));
   }
 
@@ -169,11 +213,15 @@ function dessinerBandeau(etat, maintenant) {
   dessinerTexte("Temps " + formaterTemps(tempsEcoule(etat, maintenant)), largeur / 2, y + 6,
                 POLICES.normale, BLANC, true);
 
-  const aide = "M : menu";
+  const aide = "Sons : " + (sonsActifs() ? "oui" : "non") + " (X)   |   M : menu";
   dessinerTexte(aide, largeur - largeurTexte(aide, POLICES.normale) - 10, y + 6, POLICES.normale, GRIS_CLAIR);
 
   let texteAlerte, couleurAlerte;
-  if (intensite >= 0.7) { texteAlerte = "IL EST TOUT PRÈS !"; couleurAlerte = ROUGE_ALERTE; }
+  if (etat.piecesRestantes > 0) {
+    texteAlerte = "Pièces à ramasser : " + etat.piecesRestantes;
+    couleurAlerte = COULEUR_SORTIE;
+  }
+  else if (intensite >= 0.7) { texteAlerte = "IL EST TOUT PRÈS !"; couleurAlerte = ROUGE_ALERTE; }
   else if (intensite > 0) { texteAlerte = "Une présence rôde dans les couloirs..."; couleurAlerte = ORANGE; }
   else if (etat.monstre === null) { texteAlerte = "Pas de monstre ici : trouve la sortie !"; couleurAlerte = BLANC; }
   else { texteAlerte = "Trouve la sortie, fuis le monstre !"; couleurAlerte = BLANC; }
@@ -276,7 +324,11 @@ function afficherVictoire(etat) {
 
   dessinerTexte("Temps : " + formaterTemps(resultat.temps), cx, cy + 25, POLICES.moyenne, BLANC, true, true);
 
-  const [texteRecordTxt, couleurRecord] = texteRecord(resultat);
+  let [texteRecordTxt, couleurRecord] = texteRecord(resultat);
+  if (typeof ligneVictoireDefi === "function") {
+    const ligneDefi = ligneVictoireDefi();
+    if (ligneDefi !== null) { texteRecordTxt = ligneDefi[0]; couleurRecord = ligneDefi[1]; }
+  }
   dessinerTexte(texteRecordTxt, cx, cy + 58, POLICES.normale, couleurRecord, true, true);
 
   const favori = resultat.favori;
@@ -716,3 +768,50 @@ function dessinerCurseur(curseur, crans = null) {
 }
 
 // ----------------------------------------------------------------------
+
+// ----------------------------------------------------------------------
+// 6 bis) AMBIANCE : VIGNETTE ET CONFETTIS
+// ----------------------------------------------------------------------
+function dessinerVignette(ctx) {
+  const cx = LARGEUR_VUE_PX / 2, cy = HAUTEUR_VUE_PX / 2;
+  const degrade = ctx.createRadialGradient(cx, cy, HAUTEUR_VUE_PX * 0.42, cx, cy, LARGEUR_VUE_PX * 0.72);
+  degrade.addColorStop(0, "rgba(0, 0, 0, 0)");
+  degrade.addColorStop(1, "rgba(0, 0, 0, 0.42)");
+  ctx.fillStyle = degrade;
+  ctx.fillRect(0, 0, LARGEUR_VUE_PX, HAUTEUR_VUE_PX);
+}
+
+const COULEURS_CONFETTIS = [[250, 205, 50], [60, 200, 90], [80, 140, 240],
+                            [235, 80, 130], [240, 150, 50], [240, 240, 240]];
+function creerConfettis() {
+  const confettis = [];
+  for (let i = 0; i < 90; i++) {
+    confettis.push({
+      x0: Math.random() * LARGEUR_FENETRE,
+      y0: -20 - Math.random() * 80,
+      vx: (Math.random() - 0.5) * 60,
+      vy: 70 + Math.random() * 100,
+      taille: 4 + Math.random() * 5,
+      couleur: COULEURS_CONFETTIS[i % COULEURS_CONFETTIS.length],
+      depart: Math.round(performance.now()) + Math.random() * 400,
+      balance: 2 + Math.random() * 4,
+    });
+  }
+  return confettis;
+}
+function dessinerConfettis(confettis, maintenant) {
+  for (const c of confettis) {
+    const t = (maintenant - c.depart) / 1000;
+    if (t < 0 || t > 3.2) continue;
+    const x = c.x0 + c.vx * t + Math.sin(t * c.balance) * 14;
+    const y = c.y0 + c.vy * t;
+    contexteEcran.globalAlpha = Math.max(0, 1 - t / 3.2);
+    contexteEcran.fillStyle = css(c.couleur);
+    contexteEcran.save();
+    contexteEcran.translate(x, y);
+    contexteEcran.rotate(t * c.balance);
+    contexteEcran.fillRect(-c.taille / 2, -c.taille / 4, c.taille, c.taille / 2);
+    contexteEcran.restore();
+  }
+  contexteEcran.globalAlpha = 1.0;
+}
