@@ -1,8 +1,9 @@
 "use strict";
 // ----------------------------------------------------------------------
-// MONDE 3 : SECRETS — certains murs sont des faux : passe au travers
-// pour ouvrir des raccourcis. Il n'y a qu'un monstre, mais les faux
-// murs transforment le labyrinthe sous tes yeux.
+// MONDE 3 : SECRETS — des faux murs fissurés barrent la seule route vers
+// la sortie : impossible de finir le niveau sans les traverser. Il n'y a
+// qu'un monstre, mais chaque passage ouvert te rapproche de l'issue... et
+// le laisse passer aussi.
 // ----------------------------------------------------------------------
 function secretsParametres(niveau) {
   const largeur = Math.min(21 + 2 * (niveau - 1), 45);
@@ -14,7 +15,7 @@ function secretsParametres(niveau) {
 const MONDE = Object.assign({}, MONDE_PAR_DEFAUT, {
   id: "secrets",
   nom: "Secrets",
-  sousTitre: "Certains murs sont des faux : passe au travers !",
+  sousTitre: "Fonce dans les murs fissurés : ils barrent la seule sortie !",
   couleur: [90, 110, 180],
   nbNiveaux: 24,
   sections: [[1, "Secrets — premiers faux murs"], [9, "Secrets — murailles traitres"],

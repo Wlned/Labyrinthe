@@ -14,14 +14,19 @@ ligne sur GitHub Pages / Vercel.
 |---|---|---|
 | Classique | [labyrinthe.html](labyrinthe.html) | Le jeu d'origine : 24 niveaux, favoris, codes de labyrinthes |
 | Trésors | [tresors.html](tresors.html) | Ramasse toutes les pièces pour ouvrir la sortie (cadenas) |
-| Secrets | [secrets.html](secrets.html) | Des murs fissurés s'ouvrent au passage : raccourcis cachés |
+| Secrets | [secrets.html](secrets.html) | Des faux murs fissurés barrent la sortie : traversée obligatoire |
 | Chasse | [chasse.html](chasse.html) | Grands couloirs dégagés, mémoire courte, jusqu'à 4 monstres |
 | Arène locale | [arene.html](arene.html) | 2 joueurs sur un clavier : course, ou coureur contre monstre |
 | Défi en ligne | [defi.html](defi.html) | Course à deux par internet (WebRTC), départs synchronisés |
 
 Raccourcis utiles : `M` retour au menu, `X` sons on/off, `F` favoris au menu,
-`V` bilan du parcours et `F` rejeu animé en fin de niveau,
-touche `Suppr` au menu pour effacer la progression.
+`V` bilan du parcours (tous les monstres, y compris plusieurs) et `F` rejeu animé
+en fin de niveau, touche `Suppr` au menu pour effacer la progression.
+
+> Anti-cache : après chaque modification des fichiers `js/` ou `css/`, augmenter
+> le numéro `?v=N` des balises `script`/`link` des pages HTML, ainsi que le
+> « version N » affiché en pied de page d'accueil. Sinon, le navigateur peut
+> continuer de servir les anciens fichiers.
 
 ## Structure du code
 

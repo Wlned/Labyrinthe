@@ -6,14 +6,14 @@
 <title>LABYRINTHE — Choisis ton monde</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%2308080e'/><path d='M22 12v34h24' stroke='%23f0f0f0' stroke-width='11' fill='none' stroke-linecap='square'/><rect x='44' y='46' width='9' height='9' fill='%23facd32'/></svg>
 ">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body class="hub">
 <main class="hub-cadre">
   <h1 class="hub-titre">LABYRINTHE</h1>
   <p class="hub-sous-titre">Choisis ton monde — <span class="touche">1</span> à <span class="touche">6</span> ou clic</p>
   <section class="hub-grille" id="grille"></section>
-  <p class="hub-note">Ta progression est enregistrée dans ce navigateur (localStorage).</p>
+  <p class="hub-note">Ta progression est enregistrée dans ce navigateur (localStorage) — version 5. Si cette page semble ancienne après une mise à jour : Ctrl+F5.</p>
 </main>
 <script>
 "use strict";
@@ -25,7 +25,7 @@ const MONDES_HUB = [
     texte: "Ramasse toutes les pièces pour ouvrir la sortie. Le monstre arrive dès le niveau 5.",
     monde: "tresors", total: 24 },
   { cible: "secrets.html", nom: "Secrets", couleur: "#5a6eb4",
-    texte: "Des murs fissurés cachent des passages secrets : fronce-les pour ouvrir un raccourci.",
+    texte: "Des murs fissurés bloquent la seule route vers la sortie : tu dois les traverser pour t'échapper.",
     monde: "secrets", total: 24 },
   { cible: "chasse.html", nom: "Chasse", couleur: "#962832",
     texte: "Grands labyrinthes dégagés, mémoire courte, plusieurs monstres aux trousses. Courage.",

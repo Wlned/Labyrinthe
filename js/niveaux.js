@@ -117,7 +117,8 @@ function creerNiveau(niveau, graine = null, dejaJoue = false, reglages = null,
   }
 
   const secrets = (!libre && MONDE.secrets)
-    ? placerSecrets(grille, rng, MONDE.secrets(niveau), depart, sortie) : [];
+    ? placerSecrets(grille, rng, MONDE.secrets(niveau), depart, sortie,
+                    posMonstre !== null ? new Set([posMonstre]) : null) : [];
   const pieces = (!libre && MONDE.pieces)
     ? placerPieces(grille, rng, MONDE.pieces(niveau), depart, sortie, posMonstre, distances) : [];
 
@@ -139,6 +140,7 @@ function creerNiveau(niveau, graine = null, dejaJoue = false, reglages = null,
       if (monstres.length >= totalVoulu) break;
       const x = xDeCle(caseCle), y = yDeCle(caseCle);
       if (caseCle === posMonstre) continue;
+      if (grille[y][x] !== COULOIR) continue;      // faux mur posé entre-temps
       if (x === depart[0] && y === depart[1]) continue;
       if (x === sortie[0] && y === sortie[1]) continue;
       let tropProche = false;

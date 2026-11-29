@@ -125,32 +125,85 @@ function placerPieces(grille, rng, nb, depart, sortie, posMonstre, distances) {
   return pool.slice(0, Math.min(nb, pool.length)).map((c) => [c.x, c.y]);
 }
 
-// Faux murs (passages secrets) : un mur entre deux cases couloir opposées.
-// On ne garde que ceux qui RACCOURCISSENT vraiment le chemin : le gain est
-// le nombre de pas économisés pour rejoindre la sortie de l'autre côté du
-// mur. Le joueur voit les fissures sur ces murs (rendu.js) et passe au
-// travers pour les ouvrir (logique.js).
-function placerSecrets(grille, rng, nb, depart, sortie) {
+// Faux murs (passages secrets) OBLIGATOIRES : chaque faux mur est posé sur
+// un étranglement du labyrinthe, c'est-à-dire une case couloir dont le
+// bouchement rend la sortie INATTEIGNABLE. Le joueur ne peut donc pas finir
+// le niveau sans traverser chacun d'eux. On préfère les cases droites (deux
+// voisins couloir opposés) pour que le faux mur barre proprement un couloir ;
+// sinon on prend des cases en coin. Le joueur voit les fissures sur ces murs
+// (rendu.js) et passe au travers pour les ouvrir (logique.js).
+function placerSecrets(grille, rng, nb, depart, sortie, interdites) {
   const hauteur = grille.length, largeur = grille[0].length;
-  const dSortie = calculerDistances(grille, sortie);
-  const candidats = [];
+  const sortieCle = cleCase(sortie[0], sortie[1]);
+  const distances = calculerDistances(grille, depart);
+  const separeDeLaSortie = (x, y) => {
+    grille[y][x] = MUR;
+    const atteignable = calculerDistances(grille, depart, sortie).has(sortieCle);
+    grille[y][x] = COULOIR;
+    return !atteignable;
+  };
+  const droits = [], coins = [], croisements = [];
   for (let y = 2; y < hauteur - 2; y++) {
     for (let x = 2; x < largeur - 2; x++) {
-      if (grille[y][x] !== MUR) continue;
-      const horizontal = grille[y][x - 1] === COULOIR && grille[y][x + 1] === COULOIR;
-      const vertical = grille[y - 1][x] === COULOIR && grille[y + 1][x] === COULOIR;
-      if (!horizontal && !vertical) continue;
-      const dA = horizontal ? dSortie.get(cleCase(x - 1, y)) : dSortie.get(cleCase(x, y - 1));
-      const dB = horizontal ? dSortie.get(cleCase(x + 1, y)) : dSortie.get(cleCase(x, y + 1));
-      if (dA === undefined || dB === undefined) continue;
-      const gain = Math.abs(dA - dB) - 1;   // pas économisés en traversant ici
-      if (gain >= 3) candidats.push([x, y, gain]);
+      if (grille[y][x] !== COULOIR) continue;
+      if (x === depart[0] && y === depart[1]) continue;
+      if (x === sortie[0] && y === sortie[1]) continue;
+      if (interdites && interdites.has(cleCase(x, y))) continue;
+      const g = grille[y][x - 1] === COULOIR, d = grille[y][x + 1] === COULOIR;
+      const h = grille[y - 1][x] === COULOIR, b = grille[y + 1][x] === COULOIR;
+      const degre = g + d + h + b;
+      if (degre < 2) continue;                 // un cul-de-sac ne sépare jamais
+      if (!separeDeLaSortie(x, y)) continue;
+      const case_ = { x: x, y: y, profondeur: distances.get(cleCase(x, y)) || 0 };
+      if (degre === 2 && ((g && d) || (h && b))) droits.push(case_);
+      else if (degre === 2) coins.push(case_);
+      else croisements.push(case_);
     }
   }
-  if (candidats.length === 0) return [];
-  melanger(rng, candidats);
-  candidats.sort((a, b) => b[2] - a[2]);    // les raccourcis les plus rentables d'abord
-  return candidats.slice(0, Math.min(nb, candidats.length)).map((c) => [c[0], c[1]]);
+  const retenus = [];
+  for (const pool of [droits, coins, croisements]) {
+    const besoin = nb - retenus.length;
+    if (besoin <= 0 || pool.length === 0) continue;
+    melanger(rng, pool);
+    pool.sort((a, b) => a.profondeur - b.profondeur);
+    if (pool.length <= besoin) { retenus.push(...pool); continue; }
+    const pas = pool.length / besoin;   // répartis du plus proche au plus loin
+    for (let i = 0; i < besoin; i++) {
+      retenus.push(pool[Math.min(pool.length - 1, Math.floor(i * pas + pas / 2))]);
+    }
+  }
+  // Secours : si la géométrie n'offre aucun étranglement d'une seule case,
+  // on construit une coupure en murant le milieu du plus court chemin
+  // jusqu'à ce que la sortie devienne inatteignable secrets fermés.
+  if (retenus.length === 0) {
+    for (let i = 0; i < 300; i++) {
+      if (!calculerDistances(grille, depart, sortie).has(sortieCle)) break;
+      const chemin = trouverChemin(calculerDistances(grille, depart), sortie);
+      if (chemin.length < 3) break;
+      const milieu = Math.floor(chemin.length / 2);
+      const utilisables = [];
+      for (let ecart = 0; ecart < chemin.length; ecart++) {
+        for (const idx of [milieu + ecart, milieu - ecart]) {
+          if (idx < 1 || idx >= chemin.length - 1) continue;
+          const [cx, cy] = chemin[idx];
+          if (cx === depart[0] && cy === depart[1]) continue;
+          if (cx === sortie[0] && cy === sortie[1]) continue;
+          if (interdites && interdites.has(cleCase(cx, cy))) continue;
+          if (grille[cy][cx] !== COULOIR) continue;
+          const g = grille[cy][cx - 1] === COULOIR, d = grille[cy][cx + 1] === COULOIR;
+          const h = grille[cy - 1][cx] === COULOIR, b = grille[cy + 1][cx] === COULOIR;
+          utilisables.push({ cx, cy, droit: ((g && d) || (h && b)) && g + d + h + b === 2 });
+        }
+        if (utilisables.some((u) => u.droit)) break;   // la case droite la plus centrale d'abord
+      }
+      const elue = utilisables.find((u) => u.droit) || utilisables[0];
+      if (!elue) break;
+      grille[elue.cy][elue.cx] = MUR;
+      retenus.push({ x: elue.cx, y: elue.cy });
+    }
+  }
+  for (const c of retenus) grille[c.y][c.x] = MUR;   // le faux mur barre le couloir
+  return retenus.map((c) => [c.x, c.y]);
 }
 
 // Tressage pour le monde courant (le classique ne fait rien).
