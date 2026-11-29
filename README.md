@@ -20,8 +20,13 @@ ligne sur GitHub Pages / Vercel.
 | Défi en ligne | [defi.html](defi.html) | Course à deux par internet (WebRTC), départs synchronisés |
 
 Raccourcis utiles : `M` retour au menu, `X` sons on/off, `F` favoris au menu,
-`V` bilan du parcours et `F` rejeu animé en fin de niveau,
-touche `Suppr` au menu pour effacer la progression.
+`V` bilan du parcours (tous les monstres, y compris plusieurs) et `F` rejeu animé
+en fin de niveau, touche `Suppr` au menu pour effacer la progression.
+
+> Anti-cache : après chaque modification des fichiers `js/` ou `css/`, augmenter
+> le numéro `?v=N` des balises `script`/`link` des pages HTML, ainsi que le
+> « version N » affiché en pied de page d'accueil. Sinon, le navigateur peut
+> continuer de servir les anciens fichiers.
 
 ## Structure du code
 
